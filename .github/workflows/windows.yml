@@ -9,6 +9,8 @@ on:
       - 'naxsi_src/**'
       - 'unit-tests/**'
       - 'distros/**'
+      - '.github/**'
+      - '.scripts/**'
 
 # Automatically cancel any previous workflow on new push.
 concurrency:
