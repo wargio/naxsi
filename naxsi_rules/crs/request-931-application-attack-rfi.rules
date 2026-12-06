@@ -1,0 +1,6 @@
+# Auto-converted from CRS REQUEST-931-APPLICATION-ATTACK-RFI.conf by crs2naxsi.py
+# Review before production use. Whitelist with wl:<crs_id>
+
+MainRule "rx:(?i)^(f(?:ile|tps?)|https?|ssh)://(?:\\[?[0-9a-f]+:[0-:a-f]+\\]?|[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3})" "msg:CRS 931100 Possible Remote File Inclusion (RFI) Attack: URL Parameter using IP Address" "mz:ARGS|BODY" "s:$RFI:8" id:931100;
+MainRule "rx:(?i)(?:\\binclude[\\s\\x0b]*\\([^\\)]*|mosConfig_absolute_path|(?:_(?:CONF\\[path|SERVER\\[DOCUMENT_ROOT)|path\\[docroot|config\\[root_dir)\\]|GALLERY_BASEDIR|appserv_root)=(?:f(?:ile|tps?)|https?)://" "msg:CRS 931110 Possible Remote File Inclusion (RFI) Attack: Common RFI Vulnerable Parameter Name used w/URL Payload" "mz:ARGS|BODY" "s:$RFI:8" id:931110;
+MainRule "rx:^(?i:file|ftps?|https?).*?\\?+$" "msg:CRS 931120 Possible Remote File Inclusion (RFI) Attack: URL Payload Used w/Trailing Question Mark Character (?)" "mz:ARGS|BODY" "s:$RFI:8" id:931120;

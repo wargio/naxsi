@@ -1,0 +1,21 @@
+# Auto-converted from CRS REQUEST-920-PROTOCOL-ENFORCEMENT.conf by crs2naxsi.py
+# Review before production use. Whitelist with wl:<crs_id>
+
+MainRule negative "rx:(?i)^(?:&(?:(?:[acegilnorsuz]acut|[aeiou]grav|[aino]tild)e|[c-elnr-tz]caron|(?:[cgklnr-t]cedi|[aeiouy]um)l|[aceg-josuwy]circ|[au]ring|a(?:mp|pos)|nbsp|oslash);|[^\\x22\\x27;=\\x5c])*$" "msg:CRS 920120 Attempted multipart/form-data bypass" "mz:FILE_EXT" "s:$PROTOCOL:8" id:920120;
+MainRule negative "rx:^\\d+$" "msg:CRS 920160 Content-Length HTTP header is not numeric" "mz:$HEADERS_VAR:content-length" "s:$PROTOCOL:8" id:920160;
+MainRule "rx:\\b(?:keep-alive|close),\\s?(?:keep-alive|close)\\b" "msg:CRS 920210 Multiple/Conflicting Connection Header Data Found" "mz:$HEADERS_VAR:connection" "s:$PROTOCOL:2" id:920210;
+MainRule "rx:(?i)%uff[0-9a-f]{2}" "msg:CRS 920260 Unicode Full/Half Width Abuse Attack Attempt" "mz:URL|ARGS|BODY" "s:$PROTOCOL:2" id:920260;
+MainRule "rx:\\x00" "msg:CRS 920270 Invalid character in request (null character)" "mz:URL|ARGS|HEADERS|BODY" "s:$PROTOCOL:8" id:920270;
+MainRule "rx:\\x00" "msg:CRS 920270 (names) Invalid character in request (null character)" "mz:ARGS|BODY|NAME" "s:$PROTOCOL:8" id:1420270;
+MainRule "rx:^$" "msg:CRS 920290 Empty Host Header" "mz:$HEADERS_VAR:host" "s:$PROTOCOL:8" id:920290;
+MainRule "rx:^$" "msg:CRS 920310 Request Has an Empty Accept Header [chain head]" "mz:$HEADERS_VAR:accept" "s:$PROTOCOL:1" id:920310;
+MainRule "rx:^$" "msg:CRS 920311 Request Has an Empty Accept Header [chain head]" "mz:$HEADERS_VAR:accept" "s:$PROTOCOL:1" id:920311;
+MainRule "rx:^$" "msg:CRS 920330 Empty User Agent Header" "mz:$HEADERS_VAR:user-agent" "s:$PROTOCOL:1" id:920330;
+MainRule "rx:(?:^([\\d.]+|\\[[\\da-f:]+\\]|[\\da-f:]+)(:[\\d]+)?$)" "msg:CRS 920350 Host header is a numeric IP address" "mz:$HEADERS_VAR:host" "s:$PROTOCOL:2" id:920350;
+MainRule negative "rx:(?i)^[\\w/.+*-]+(?:\\s?;\\s*(?:action|boundary|charset|component|start(?:-info)?|type|version)\\s?=\\s?[\\x27\\x22\\w.()+,/:=?<>@#*-]+)*$" "msg:CRS 920470 Illegal Content-Type header" "mz:$HEADERS_VAR:content-type" "s:$PROTOCOL:8" id:920470;
+MainRule "rx:(?i)charset.*?charset" "msg:CRS 920530 Multiple charsets detected in content type header" "mz:$HEADERS_VAR:content-type" "s:$PROTOCOL:8" id:920530;
+MainRule "rx:\\.[^.~]+~(?:/.*|)$" "msg:CRS 920500 Attempt to access a backup or working file" "mz:URL" "s:$PROTOCOL:8" id:920500;
+MainRule negative "rx:(?i)^(?:(?:\\*|[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]+)/(?:\\*|[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]+)|\\*)(?:[\\s\\x0b]*;[\\s\\x0b]*(?:charset[\\s\\x0b]*=[\\s\\x0b]*\\x22?(?:iso-8859-15?|utf-8|windows-1252)\\b\\x22?|(?:[^\\s\\x0b-\\x22\\(\\),/:-\\?\\[-\\]c\\{\\}]|c(?:[^!\\x22\\(\\),/:-\\?\\[-\\]h\\{\\}]|h(?:[^!\\x22\\(\\),/:-\\?\\[-\\]a\\{\\}]|a(?:[^!\\x22\\(\\),/:-\\?\\[-\\]r\\{\\}]|r(?:[^!\\x22\\(\\),/:-\\?\\[-\\]s\\{\\}]|s(?:[^!\\x22\\(\\),/:-\\?\\[-\\]e\\{\\}]|e[^!\\x22\\(\\),/:-\\?\\[-\\]t\\{\\}]))))))[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]*[\\s\\x0b]*=[\\s\\x0b]*[^!\\(\\),/:-\\?\\[-\\]\\{\\}]+);?)*(?:[\\s\\x0b]*,[\\s\\x0b]*(?:(?:\\*|[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]+)/(?:\\*|[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]+)|\\*)(?:[\\s\\x0b]*;[\\s\\x0b]*(?:charset[\\s\\x0b]*=[\\s\\x0b]*\\x22?(?:iso-8859-15?|utf-8|windows-1252)\\b\\x22?|(?:[^\\s\\x0b-\\x22\\(\\),/:-\\?\\[-\\]c\\{\\}]|c(?:[^!\\x22\\(\\),/:-\\?\\[-\\]h\\{\\}]|h(?:[^!\\x22\\(\\),/:-\\?\\[-\\]a\\{\\}]|a(?:[^!\\x22\\(\\),/:-\\?\\[-\\]r\\{\\}]|r(?:[^!\\x22\\(\\),/:-\\?\\[-\\]s\\{\\}]|s(?:[^!\\x22\\(\\),/:-\\?\\[-\\]e\\{\\}]|e[^!\\x22\\(\\),/:-\\?\\[-\\]t\\{\\}]))))))[^!\\x22\\(\\),/:-\\?\\[-\\]\\{\\}]*[\\s\\x0b]*=[\\s\\x0b]*[^!\\(\\),/:-\\?\\[-\\]\\{\\}]+);?)*)*$" "msg:CRS 920600 Illegal Accept header: charset parameter" "mz:$HEADERS_VAR:accept" "s:$PROTOCOL:8" id:920600;
+MainRule "rx:(?i)\\x5cu[0-9a-f]{4}" "msg:CRS 920540 Possible Unicode character bypass detected" "mz:URL|ARGS|HEADERS|BODY" "s:$PROTOCOL:8" id:920540;
+MainRule "rx:(?i)\\x5cu[0-9a-f]{4}" "msg:CRS 920540 (names) Possible Unicode character bypass detected" "mz:ARGS|BODY|NAME" "s:$PROTOCOL:8" id:1420540;
+MainRule "str:#" "msg:CRS 920610 Raw (unencoded) fragment in request URI" "mz:URL|ARGS" "s:$PROTOCOL:8" id:920610;
