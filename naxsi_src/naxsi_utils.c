@@ -235,8 +235,9 @@ ngx_http_wlr_push_disabled(ngx_conf_t* cf, ngx_http_naxsi_loc_conf_t* dlc, ngx_h
 static ngx_int_t
 ngx_http_wlr_merge(ngx_conf_t* cf, ngx_http_whitelist_rule_t* father_wl, ngx_http_rule_t* curr)
 {
-  ngx_uint_t i;
-  ngx_int_t* tmp_ptr;
+  ngx_uint_t        i;
+  ngx_int_t*        tmp_ptr;
+  ngx_http_rule_t** src_ptr;
 
   NX_LOG_DEBUG(_debug_whitelist,
                NGX_LOG_EMERG,
@@ -263,6 +264,19 @@ ngx_http_wlr_merge(ngx_conf_t* cf, ngx_http_whitelist_rule_t* father_wl, ngx_htt
     }
     *tmp_ptr = wl_ids[i];
   }
+
+  /* keep track of the original rule, to report it in $naxsi_whitelist_log */
+  if (!father_wl->sources) {
+    father_wl->sources = ngx_array_create(cf->pool, 1, sizeof(ngx_http_rule_t*));
+    if (!father_wl->sources) {
+      return (NGX_ERROR);
+    }
+  }
+  src_ptr = ngx_array_push(father_wl->sources);
+  if (!src_ptr) {
+    return (NGX_ERROR);
+  }
+  *src_ptr = curr;
   return (NGX_OK);
 }
 
@@ -865,7 +879,7 @@ naxsi_log_extensive(ngx_http_request_ctx_t* ctx,
 {
   ngx_str_t*  str = NULL;
   naxsi_log_t log = { 0 };
-  naxsi_log_begin(&log, req, ctx->json_log, 1);
+  naxsi_log_begin(&log, req, ctx->json_log, NAXSI_LOG_TYPE_EXTENSIVE);
 
   // ip address
   str = &req->connection->addr_text;
@@ -899,6 +913,62 @@ naxsi_log_extensive(ngx_http_request_ctx_t* ctx,
   naxsi_log_end(&log);
 }
 
+/*
+** Logs which whitelist rule prevented a rule match ($naxsi_whitelist_log),
+** to help finding whitelists that are not used anymore.
+*/
+void
+naxsi_log_whitelist(ngx_http_request_ctx_t* ctx,
+                    ngx_http_request_t*     req,
+                    ngx_str_t*              name,
+                    ngx_http_rule_t*        rule,
+                    ngx_http_rule_t*        wl_rule,
+                    naxsi_match_zone_t      zone,
+                    ngx_int_t               target_name)
+{
+  ngx_str_t                 unknown = ngx_string("unknown");
+  ngx_str_t*                str     = NULL;
+  ngx_http_core_loc_conf_t* clcf    = ngx_http_get_module_loc_conf(req, ngx_http_core_module);
+  naxsi_log_t               log     = { 0 };
+  naxsi_log_begin(&log, req, ctx->json_log, NAXSI_LOG_TYPE_WHITELIST);
+
+  // ip address
+  str = &req->connection->addr_text;
+  naxsi_log_ngx_string(&log, "ip", str);
+
+  // server
+  str = &req->headers_in.server;
+  naxsi_log_ngx_string(&log, "server", str);
+
+  // location
+  str = clcf ? &clcf->name : &unknown;
+  naxsi_log_ngx_string(&log, "location", str);
+
+  // request id
+  const char* req_id = (const char*)naxsi_request_id(req);
+  naxsi_log_cstring(&log, "rid", req_id);
+
+  // uri
+  str = &req->uri;
+  naxsi_log_ngx_string(&log, "uri", str);
+
+  // whitelisted rule id
+  naxsi_log_number(&log, "id", rule->rule_id);
+
+  // zone
+  naxsi_log_cstring(
+    &log, "zone", target_name ? naxsi_match_zones_name[zone] : naxsi_match_zones[zone]);
+
+  // var_name
+  naxsi_log_ngx_string(&log, "var_name", name);
+
+  // whitelist rule location (config file:line)
+  str = wl_rule && wl_rule->source ? wl_rule->source : &unknown;
+  naxsi_log_ngx_string(&log, "wl", str);
+
+  naxsi_log_end(&log);
+}
+
 static const char*
 naxsi_log_config(ngx_http_request_ctx_t* ctx)
 {
@@ -922,7 +992,7 @@ naxsi_log_header(naxsi_log_t*            log,
 {
   ngx_str_t*  str;
   const char* config = naxsi_log_config(ctx);
-  naxsi_log_begin(log, r, ctx->json_log, 0);
+  naxsi_log_begin(log, r, ctx->json_log, NAXSI_LOG_TYPE_FMT);
 
   // client ip
   str = &r->connection->addr_text;

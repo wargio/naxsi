@@ -576,6 +576,8 @@ ngx_http_naxsi_merge_loc_conf(ngx_conf_t* cf, void* parent, void* child)
     conf->flag_extensive_log_h = prev->flag_extensive_log_h;
   if (conf->flag_json_log_h == 0)
     conf->flag_json_log_h = prev->flag_json_log_h;
+  if (conf->flag_whitelist_log_h == 0)
+    conf->flag_whitelist_log_h = prev->flag_whitelist_log_h;
   if (conf->flag_libinjection_xss_h == 0)
     conf->flag_libinjection_xss_h = prev->flag_libinjection_xss_h;
   if (conf->flag_libinjection_sql_h == 0)
@@ -639,6 +641,8 @@ ngx_http_naxsi_init(ngx_conf_t* cf)
     loc_cf[i]->flag_extensive_log_h =
       ngx_hash_key_lc((u_char*)RT_EXTENSIVE_LOG, strlen(RT_EXTENSIVE_LOG));
     loc_cf[i]->flag_json_log_h = ngx_hash_key_lc((u_char*)RT_JSON_LOG, strlen(RT_JSON_LOG));
+    loc_cf[i]->flag_whitelist_log_h =
+      ngx_hash_key_lc((u_char*)RT_WHITELIST_LOG, strlen(RT_WHITELIST_LOG));
     loc_cf[i]->flag_libinjection_xss_h =
       ngx_hash_key_lc((u_char*)RT_LIBINJECTION_XSS, strlen(RT_LIBINJECTION_XSS));
     loc_cf[i]->flag_libinjection_sql_h =
@@ -693,6 +697,30 @@ ngx_http_naxsi_init(ngx_conf_t* cf)
 }
 
 /*
+** returns "<config file>:<line>" of the directive being parsed.
+*/
+static ngx_str_t*
+ngx_http_naxsi_conf_source(ngx_conf_t* cf)
+{
+  ngx_str_t* source = ngx_pcalloc(cf->pool, sizeof(ngx_str_t));
+  if (!source) {
+    return (NULL); /* LCOV_EXCL_LINE */
+  }
+  if (!cf->conf_file || !cf->conf_file->file.name.data) {
+    ngx_str_set(source, "unknown");
+    return (source);
+  }
+  ngx_str_t* file = &cf->conf_file->file.name;
+  /* "file" + ':' + line (NGX_INT_T_LEN) */
+  source->data = ngx_pnalloc(cf->pool, file->len + 1 + NGX_INT_T_LEN);
+  if (!source->data) {
+    return (NULL); /* LCOV_EXCL_LINE */
+  }
+  source->len = ngx_sprintf(source->data, "%V:%ui", file, cf->conf_file->line) - source->data;
+  return (source);
+}
+
+/*
 ** my hugly configuration parsing function.
 ** should be rewritten, cause code is hugly and not bof proof at all
 ** does : top level parsing config function,
@@ -744,6 +772,11 @@ ngx_http_naxsi_br_loc_conf(ngx_conf_t* cf, ngx_command_t* cmd, void* conf)
         return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
       }
       memcpy(rule_r, &rule, sizeof(ngx_http_rule_t));
+      /* remember where the whitelist is defined, for $naxsi_whitelist_log */
+      rule_r->source = ngx_http_naxsi_conf_source(cf);
+      if (!rule_r->source) {
+        return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
+      }
     }
     /* else push in appropriate ruleset : it's a normal rule */
     else {
@@ -1300,6 +1333,7 @@ ngx_http_naxsi_access_handler(ngx_http_request_t* r)
   static const ngx_str_t post_action_flag      = ngx_string(RT_POST_ACTION);
   static const ngx_str_t extensive_log_flag    = ngx_string(RT_EXTENSIVE_LOG);
   static const ngx_str_t json_log_flag         = ngx_string(RT_JSON_LOG);
+  static const ngx_str_t whitelist_log_flag    = ngx_string(RT_WHITELIST_LOG);
   static const ngx_str_t libinjection_sql_flag = ngx_string(RT_LIBINJECTION_SQL);
   static const ngx_str_t libinjection_xss_flag = ngx_string(RT_LIBINJECTION_XSS);
 
@@ -1573,6 +1607,17 @@ ngx_http_naxsi_access_handler(ngx_http_request_t* r)
              0,
              "XX-dummy : [final] json_log : %d",
              ctx->json_log ? 1 : 0);
+
+    lookup = ngx_http_get_variable(r, (ngx_str_t*)&whitelist_log_flag, cf->flag_whitelist_log_h);
+    if (lookup && !lookup->not_found && lookup->len > 0) {
+      ctx->whitelist_log = lookup->data[0] - '0';
+    }
+    NX_DEBUG(_debug_modifier,
+             NGX_LOG_DEBUG_HTTP,
+             r->connection->log,
+             0,
+             "XX-dummy : [final] whitelist_log : %d",
+             ctx->whitelist_log ? 1 : 0);
 
     /* the module is not enabled here */
     if (!ctx->enabled)

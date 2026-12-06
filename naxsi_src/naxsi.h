@@ -175,6 +175,8 @@ typedef struct
   ngx_str_t*   name;
   ngx_int_t    hash;
   ngx_array_t* ids;
+  /* original whitelist rules (ngx_http_rule_t*) merged in this one */
+  ngx_array_t* sources;
 } ngx_http_whitelist_rule_t;
 
 /* basic rule */
@@ -285,6 +287,8 @@ typedef struct
   ngx_flag_t log : 1;
   /* pointers on specific rule stuff */
   ngx_http_basic_rule_t* br;
+  /* "file:line" where the whitelist rule is defined (whitelists only) */
+  ngx_str_t* source;
 } ngx_http_rule_t;
 
 typedef struct
@@ -353,6 +357,7 @@ typedef struct
   ngx_uint_t flag_post_action_h;
   ngx_uint_t flag_extensive_log_h;
   ngx_uint_t flag_json_log_h;
+  ngx_uint_t flag_whitelist_log_h;
   /* precomputed hash for
      libinjection dynamic flags */
   ngx_uint_t flag_libinjection_xss_h;
@@ -408,6 +413,7 @@ typedef struct
   ngx_flag_t post_action : 1;
   ngx_flag_t extensive_log : 1;
   ngx_flag_t json_log : 1;
+  ngx_flag_t whitelist_log : 1;
   /* did libinjection sql/xss matched ? */
   ngx_flag_t libinjection_sql : 1;
   ngx_flag_t libinjection_xss : 1;
@@ -478,6 +484,7 @@ typedef struct ngx_http_nx_json_s
 */
 #define RT_EXTENSIVE_LOG    "naxsi_extensive_log"
 #define RT_JSON_LOG         "naxsi_json_log"
+#define RT_WHITELIST_LOG    "naxsi_whitelist_log"
 #define RT_ENABLE           "naxsi_flag_enable"
 #define RT_LEARNING         "naxsi_flag_learning"
 #define RT_POST_ACTION      "naxsi_flag_post_action"
@@ -593,6 +600,15 @@ ngx_http_naxsi_body_parse(ngx_http_request_ctx_t*     ctx,
                           ngx_http_request_t*         r,
                           ngx_http_naxsi_loc_conf_t*  cf,
                           ngx_http_naxsi_main_conf_t* main_cf);
+
+void
+naxsi_log_whitelist(ngx_http_request_ctx_t* ctx,
+                    ngx_http_request_t*     req,
+                    ngx_str_t*              name,
+                    ngx_http_rule_t*        rule,
+                    ngx_http_rule_t*        wl_rule,
+                    naxsi_match_zone_t      zone,
+                    ngx_int_t               target_name);
 
 void
 naxsi_log_extensive(ngx_http_request_ctx_t* ctx,
