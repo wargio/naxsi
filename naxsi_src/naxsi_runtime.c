@@ -661,6 +661,32 @@ ngx_http_naxsi_is_rule_whitelisted_rx(ngx_http_request_t*        req,
                  name);
       }
 
+      if (custloc_array(p->br->custom_locations->elts)[x].headers_var) {
+        rx_match = ngx_http_naxsi_pcre_wrapper(
+          custloc_array(p->br->custom_locations->elts)[x].target_rx, name->data, name->len);
+        if (rx_match < 0) {
+          violation = 1;
+          NX_DEBUG(_debug_wl_debug_rx,
+                   NGX_LOG_DEBUG_HTTP,
+                   req->connection->log,
+                   0,
+                   "[HEADERS] FAIL:%d (rx:%V, str:%V)",
+                   rx_match,
+                   &(custloc_array(p->br->custom_locations->elts)[x].target_rx->pattern),
+                   name);
+
+          break;
+        }
+        NX_DEBUG(_debug_wl_debug_rx,
+                 NGX_LOG_DEBUG_HTTP,
+                 req->connection->log,
+                 0,
+                 "[HEADERS] Match:%d (rx:%V, str:%V)",
+                 rx_match,
+                 &(custloc_array(p->br->custom_locations->elts)[x].target_rx->pattern),
+                 name);
+      }
+
       if (custloc_array(p->br->custom_locations->elts)[x].specific_url) {
         /* if there is a specific url, check it regardless of zone. */
         rx_match = ngx_http_naxsi_pcre_wrapper(
