@@ -1086,11 +1086,17 @@ ngx_http_naxsi_ic_loc_conf(ngx_conf_t* cf, ngx_command_t* cmd, void* conf)
   if (!ngx_strcmp(value[0].data, TOP_IGNORE_CIDR_T) ||
       !ngx_strcmp(value[0].data, TOP_IGNORE_CIDR_N)) {
 
-    char* smask   = NULL;
-    int   is_ipv6 = strnchr((const char*)value[1].data, ':', value[1].len) != NULL;
+    const char* smask   = NULL;
+    int         is_ipv6 = strnchr((const char*)value[1].data, ':', value[1].len) != NULL;
+    /* "/32" (IPv4) or "/128" (IPv6) must be the end of the value (not "/320") */
+    const char* full_mask = is_ipv6 ? "/128" : "/32";
+    size_t      suffix    = is_ipv6 ? (sizeof("/128") - 1) : (sizeof("/32") - 1);
+    if (value[1].len > suffix &&
+        !ngx_strncmp(value[1].data + value[1].len - suffix, full_mask, suffix)) {
+      smask = (const char*)value[1].data + value[1].len - suffix;
+    }
 
-    if ((!is_ipv6 && NULL != (smask = cstrfaststr(value[1].data, value[1].len, "/32"))) ||
-        (is_ipv6 && NULL != (smask = cstrfaststr(value[1].data, value[1].len, "/128")))) {
+    if (smask) {
 
       // add it directly to IgnoreIP list
       char   ip_str[INET6_ADDRSTRLEN + 1] = { 0 };

@@ -3034,6 +3034,10 @@ ngx_http_naxsi_update_current_ctx_status(ngx_http_request_ctx_t*    ctx,
       }
   }
   if (ctx->ignore) {
+    /* IgnoreIP/IgnoreCIDR: never block, but log what would have been blocked */
+    if (ctx->block || ctx->drop) {
+      ctx->log = 1;
+    }
     ctx->block = 0;
     ctx->drop  = 0;
   }
