@@ -277,13 +277,13 @@ ngx_http_process_basic_rule_buffer(ngx_str_t* str, ngx_http_rule_t* rl, ngx_int_
         return (0);
     }
   } else if (rl->br->match_type == LIBINJ_XSS) {
-    if (libinjection_xss((const char*)str->data, str->len) == 1)
+    if (libinjection_xss((const char*)str->data, str->len) == LIBINJECTION_RESULT_TRUE)
       return (1);
   } else if (rl->br->match_type == LIBINJ_SQL) {
     sfilter state;
 
     libinjection_sqli_init(&state, (const char*)str->data, str->len, FLAG_NONE);
-    if (libinjection_is_sqli(&state) == 1)
+    if (libinjection_is_sqli(&state) == LIBINJECTION_RESULT_TRUE)
       return (1);
   }
 
@@ -1590,8 +1590,8 @@ ngx_http_libinjection(ngx_pool_t*             pool,
   ** if 2 is true ; same as for '1' but with
   **        LIBINJECTION_XSS
   */
-  sfilter state;
-  int     issqli;
+  sfilter            state;
+  injection_result_t issqli;
 
   if (ctx->libinjection_sql) {
 
@@ -1599,7 +1599,7 @@ ngx_http_libinjection(ngx_pool_t*             pool,
      */
     libinjection_sqli_init(&state, (const char*)name->data, name->len, FLAG_NONE);
     issqli = libinjection_is_sqli(&state);
-    if (issqli == 1) {
+    if (issqli == LIBINJECTION_RESULT_TRUE) {
       ngx_http_apply_rulematch_v_n(&nx_int__libinject_sql, ctx, req, name, value, zone, 1, 1);
     }
 
@@ -1607,7 +1607,7 @@ ngx_http_libinjection(ngx_pool_t*             pool,
      * matched. */
     libinjection_sqli_init(&state, (const char*)value->data, value->len, FLAG_NONE);
     issqli = libinjection_is_sqli(&state);
-    if (issqli == 1) {
+    if (issqli == LIBINJECTION_RESULT_TRUE) {
       ngx_http_apply_rulematch_v_n(&nx_int__libinject_sql, ctx, req, name, value, zone, 1, 0);
     }
   }
@@ -1615,14 +1615,14 @@ ngx_http_libinjection(ngx_pool_t*             pool,
   if (ctx->libinjection_xss) {
     /* first on var_name */
     issqli = libinjection_xss((const char*)name->data, name->len);
-    if (issqli == 1) {
+    if (issqli == LIBINJECTION_RESULT_TRUE) {
       ngx_http_apply_rulematch_v_n(&nx_int__libinject_xss, ctx, req, name, value, zone, 1, 1);
     }
 
     /* hardcoded call to libinjection on CONTENT, apply internal rule if
      * matched. */
     issqli = libinjection_xss((const char*)value->data, value->len);
-    if (issqli == 1) {
+    if (issqli == LIBINJECTION_RESULT_TRUE) {
       ngx_http_apply_rulematch_v_n(&nx_int__libinject_xss, ctx, req, name, value, zone, 1, 0);
     }
   }

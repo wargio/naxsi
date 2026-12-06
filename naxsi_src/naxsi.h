@@ -16,8 +16,17 @@
 #include <naxsi_const.h>
 #include <naxsi_net.h>
 
+#include <libinjection.h>
 #include <libinjection_sqli.h>
 #include <libinjection_xss.h>
+
+#ifndef LIBINJECTION_ERROR_H
+/* libinjection < 4.0.0 returns plain int instead of injection_result_t */
+typedef int injection_result_t;
+#define LIBINJECTION_RESULT_FALSE 0
+#define LIBINJECTION_RESULT_TRUE  1
+#define LIBINJECTION_RESULT_ERROR (-1)
+#endif
 
 #ifdef _WIN32
 #include <naxsi_windows.h>
@@ -637,9 +646,5 @@ naxsi_is_illegal_host_name(const ngx_str_t* server_name);
 
 u_char*
 naxsi_request_id(ngx_http_request_t* req);
-
-/*libinjection_xss wrapper not exported by libinject_xss.h.*/
-int
-libinjection_xss(const char* s, size_t len);
 
 #endif /* NAXSI_H */
