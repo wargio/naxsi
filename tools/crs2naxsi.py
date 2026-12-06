@@ -151,6 +151,8 @@ NATIVE_TRANSFORMS = {
 # (Unicode in CRS SSRF/etc. makes len(str) << byte length).
 # Bisected against nginx+naxsi: ~3661 bytes loads, ~3707 fails — stay under.
 MAX_PAT = 3400
+# Folder of the converted files, as written in include.example.conf
+CONF_DIR = "/etc/nginx/naxsi/crs"
 NAME_ID_OFFSET = 500000
 ALLOWED_PHASES = {"1", "2", "3", "4"}
 
@@ -1353,15 +1355,29 @@ def write_outputs(
         )
 
     with open(os.path.join(out_dir, "include.example.conf"), "w", encoding="utf-8") as f:
-        f.write("# Example location snippet\n")
-        f.write("location / {\n")
-        f.write("    SecRulesEnabled;\n")
-        f.write("    DeniedUrl /RequestDenied;\n")
-        f.write("    include checkrules.conf;\n")
-        f.write("    include libinjection.conf;\n")
+        # MainRule directives are only valid in the http{} block, while the
+        # CheckRule / LibInjection directives belong to each location{}.
+        f.write("# Example configuration snippet\n")
+        f.write(f"# Replace {CONF_DIR} with the folder containing these files.\n")
+        f.write("http {\n")
+        f.write("    # MainRule directives must be loaded in the http block\n")
         for src_name, rules in file_rules:
             if rules:
-                f.write(f"    include {_out_rules_name(src_name)};\n")
+                f.write(f"    include {CONF_DIR}/{_out_rules_name(src_name)};\n")
+        f.write("\n")
+        f.write("    server {\n")
+        f.write("        location / {\n")
+        f.write("            SecRulesEnabled;\n")
+        f.write('            DeniedUrl "/RequestDenied";\n')
+        f.write(f"            include {CONF_DIR}/checkrules.conf;\n")
+        f.write(f"            include {CONF_DIR}/libinjection.conf;\n")
+        f.write("        }\n")
+        f.write("\n")
+        f.write("        location /RequestDenied {\n")
+        f.write("            internal;\n")
+        f.write("            return 403;\n")
+        f.write("        }\n")
+        f.write("    }\n")
         f.write("}\n")
 
     with open(os.path.join(out_dir, "skipped.log"), "w", encoding="utf-8") as f:
