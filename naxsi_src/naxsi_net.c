@@ -100,9 +100,21 @@ naxsi_parse_cidr(const ngx_str_t* nx_cidr, cidr_t* cidr)
     return (CIDR_ERROR_INVALID_IP_NET);
   }
 
-  unsigned int mask = atoi(smask + 1);
-  if ((ip.version == IPv6 && mask > 128) || (ip.version == IPv4 && mask > 32) || mask == 0) {
+  /* the mask must be made only of digits (rejects "/24abc", "/", etc..) */
+  const char*  p    = smask + 1;
+  const char*  end  = (const char*)copy.data + copy.len;
+  unsigned int mask = 0;
+  if (p >= end) {
     return (CIDR_ERROR_INVALID_CIDR_MASK);
+  }
+  for (; p < end; p++) {
+    if (*p < '0' || *p > '9') {
+      return (CIDR_ERROR_INVALID_CIDR_MASK);
+    }
+    mask = (mask * 10) + (*p - '0');
+    if (mask > 128) {
+      return (CIDR_ERROR_INVALID_CIDR_MASK);
+    }
   }
   if ((ip.version == IPv6 && mask > 128) || (ip.version == IPv4 && mask > 32) || mask == 0) {
     return (CIDR_ERROR_INVALID_CIDR_MASK);
@@ -111,9 +123,10 @@ naxsi_parse_cidr(const ngx_str_t* nx_cidr, cidr_t* cidr)
   cidr->subnet = ip;
   /* Generate IPv[46] mask (optimized) */
   if (ip.version == IPv6) {
-    if (mask > 63) {
+    if (mask >= 64) {
       cidr->mask.u.v6[0] = U64_MAX;
-      cidr->mask.u.v6[1] = U64_MAX << (128 - mask);
+      /* shifting a 64 bit value by 64 is undefined behavior (/64 mask) */
+      cidr->mask.u.v6[1] = mask == 64 ? 0 : U64_MAX << (128 - mask);
     } else {
       cidr->mask.u.v6[0] = U64_MAX << (64 - mask);
       cidr->mask.u.v6[1] = 0;
