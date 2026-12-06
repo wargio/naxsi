@@ -603,3 +603,99 @@ location /RequestDenied {
 --- request
 GET /poooel?a=abc&b=xyz
 --- error_code: 412
+
+
+=== RXWL TEST 8.0: $HEADERS_VAR_X whitelist applies to the matching header name
+--- main_config
+load_module $TEST_NGINX_NAXSI_MODULE_SO;
+--- http_config
+include $TEST_NGINX_NAXSI_RULES;
+MainRule id:9999 "str:naxsi-poc" "mz:HEADERS" "s:$XSS:42";
+--- config
+location / {
+    SecRulesEnabled;
+    DeniedUrl "/RequestDenied";
+    CheckRule "$XSS >= 8" BLOCK;
+    BasicRule wl:9999 "mz:$HEADERS_VAR_X:^x-allowed$";
+    return 200;
+}
+location /RequestDenied {
+    return 412;
+}
+--- more_headers
+X-Allowed: naxsi-poc
+--- request
+GET /
+--- error_code: 200
+
+
+=== RXWL TEST 8.1: $HEADERS_VAR_X whitelist must not apply to other header names
+--- main_config
+load_module $TEST_NGINX_NAXSI_MODULE_SO;
+--- http_config
+include $TEST_NGINX_NAXSI_RULES;
+MainRule id:9999 "str:naxsi-poc" "mz:HEADERS" "s:$XSS:42";
+--- config
+location / {
+    SecRulesEnabled;
+    DeniedUrl "/RequestDenied";
+    CheckRule "$XSS >= 8" BLOCK;
+    BasicRule wl:9999 "mz:$HEADERS_VAR_X:^x-allowed$";
+    return 200;
+}
+location /RequestDenied {
+    return 412;
+}
+--- more_headers
+X-Other: naxsi-poc
+--- request
+GET /
+--- error_code: 412
+
+
+=== RXWL TEST 8.2: $HEADERS_VAR_X|$URL_X whitelist must not apply to other header names
+--- main_config
+load_module $TEST_NGINX_NAXSI_MODULE_SO;
+--- http_config
+include $TEST_NGINX_NAXSI_RULES;
+MainRule id:9999 "str:naxsi-poc" "mz:HEADERS" "s:$XSS:42";
+--- config
+location / {
+    SecRulesEnabled;
+    DeniedUrl "/RequestDenied";
+    CheckRule "$XSS >= 8" BLOCK;
+    BasicRule wl:9999 "mz:$URL_X:^/wl-regex$|$HEADERS_VAR_X:^x-allowed$";
+    return 200;
+}
+location /RequestDenied {
+    return 412;
+}
+--- more_headers
+X-Other: naxsi-poc
+--- request
+GET /wl-regex
+--- error_code: 412
+
+
+=== RXWL TEST 8.3: $HEADERS_VAR whitelist must not apply to other header names
+--- main_config
+load_module $TEST_NGINX_NAXSI_MODULE_SO;
+--- http_config
+include $TEST_NGINX_NAXSI_RULES;
+MainRule id:9999 "str:naxsi-poc" "mz:HEADERS" "s:$XSS:42";
+--- config
+location / {
+    SecRulesEnabled;
+    DeniedUrl "/RequestDenied";
+    CheckRule "$XSS >= 8" BLOCK;
+    BasicRule wl:9999 "mz:$HEADERS_VAR:x-allowed";
+    return 200;
+}
+location /RequestDenied {
+    return 412;
+}
+--- more_headers
+X-Other: naxsi-poc
+--- request
+GET /
+--- error_code: 412
