@@ -9,6 +9,8 @@ on:
       - 'naxsi_src/**'
       - 'unit-tests/**'
       - 'distros/**'
+      - '.github/**'
+      - '.scripts/**'
 
 # Automatically cancel any previous workflow on new push.
 concurrency:
@@ -21,9 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         container:
-          - fedora:37
-          - fedora:38
-          - fedora:39
+          - fedora:42
+          - fedora:43
+          - fedora:44
+          - fedora:45
     name: libinjection-system ${{ matrix.container }}
     runs-on: ubuntu-latest
     container: ${{ matrix.container }}
@@ -39,7 +42,7 @@ jobs:
                               make automake gcc \
                               wget openssl
       - name: Build
-        run: /bin/bash .scripts/ci-build.sh "1.25.1"
+        run: /bin/bash .scripts/ci-build.sh "1.31.9"
 
 
   build-test:
