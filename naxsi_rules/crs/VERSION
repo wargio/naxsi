@@ -1,0 +1,4 @@
+crs_repository: https://github.com/coreruleset/coreruleset
+crs_tag: v4.31.0
+crs_commit: af4996c059bb1bdfc269f685b5c816d33027f242
+max_paranoia: 1

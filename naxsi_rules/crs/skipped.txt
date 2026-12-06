@@ -1,0 +1,449 @@
+901001	operator @eq
+901100	non-blocking helper rule (pass)
+901110	non-blocking helper rule (pass)
+901111	non-blocking helper rule (pass)
+901115	non-blocking helper rule (pass)
+901120	non-blocking helper rule (pass)
+901125	non-blocking helper rule (pass)
+901130	non-blocking helper rule (pass)
+901140	non-blocking helper rule (pass)
+901141	non-blocking helper rule (pass)
+901142	non-blocking helper rule (pass)
+901143	non-blocking helper rule (pass)
+901160	non-blocking helper rule (pass)
+901162	non-blocking helper rule (pass)
+901168	non-blocking helper rule (pass)
+901163	non-blocking helper rule (pass)
+901164	non-blocking helper rule (pass)
+901165	non-blocking helper rule (pass)
+901171	non-blocking helper rule (pass)
+901600	non-blocking helper rule (pass)
+901610	non-blocking helper rule (pass)
+901620	non-blocking helper rule (pass)
+901630	non-blocking helper rule (pass)
+901640	non-blocking helper rule (pass)
+901650	non-blocking helper rule (pass)
+901660	non-blocking helper rule (pass)
+901510	non-blocking helper rule (pass)
+901167	non-blocking helper rule (pass)
+901169	non-blocking helper rule (pass)
+901170	non-blocking helper rule (pass)
+901320	non-blocking helper rule (pass)
+901340	non-blocking helper rule (pass)
+901350	non-blocking helper rule (pass)
+901360	non-blocking helper rule (pass)
+901370	non-blocking helper rule (pass)
+901400	non-blocking helper rule (pass)
+901410	non-blocking helper rule (pass)
+901450	non-blocking helper rule (pass)
+901500	operator @lt
+905100	non-blocking helper rule (pass)
+905110	non-blocking helper rule (pass)
+911011	non-blocking helper rule (pass)
+911012	non-blocking helper rule (pass)
+911100	no mappable variables
+911013	non-blocking helper rule (pass)
+911014	non-blocking helper rule (pass)
+911015	non-blocking helper rule (pass)
+911016	non-blocking helper rule (pass)
+911017	non-blocking helper rule (pass)
+911018	non-blocking helper rule (pass)
+913011	non-blocking helper rule (pass)
+913012	non-blocking helper rule (pass)
+913013	non-blocking helper rule (pass)
+913014	non-blocking helper rule (pass)
+913015	non-blocking helper rule (pass)
+913016	non-blocking helper rule (pass)
+913017	non-blocking helper rule (pass)
+913018	non-blocking helper rule (pass)
+920011	non-blocking helper rule (pass)
+920012	non-blocking helper rule (pass)
+920100	degenerate: negative rule fails 12/12 benign cdnrays (e.g. ['/', '/index.html']) -> would block legitimate traffic
+920170	no mappable variables
+920171	no mappable variables
+920180	no mappable variables
+920181	operator @eq
+920190	degenerate: chain head matches 1/1 benign cdnrays (e.g. ['bytes=0-1023']) -> discriminating child condition was lost
+920660	operator @gt
+920250	quarantined: broad/stateful when standalone
+920280	ctl/skipAfter control rule
+920340	degenerate: negative rule fails 1/2 benign cdnrays (e.g. ['1234']) -> would block legitimate traffic
+920380	operator @eq
+920360	operator @eq
+920370	operator @eq
+920390	operator @eq
+920400	operator @eq
+920410	operator @eq
+920420	degenerate: matches its own variable name ['content-type']
+920480	degenerate: chain head matches 1/4 benign cdnrays (e.g. ['text/plain;charset=UTF-8']) -> discriminating child condition was lost
+920640	operator @gt
+920430	no mappable variables
+920440	degenerate: chain head matches 1/4 benign cdnrays (e.g. ['/index.html']) -> discriminating child condition was lost
+920450	degenerate: trivial catch-all pattern '(?i)^.*$'
+920520	operator @gt
+920539	non-blocking helper rule (pass)
+920620	operator @gt
+920013	non-blocking helper rule (pass)
+920014	non-blocking helper rule (pass)
+920200	paranoia-level/2 > max 1
+920201	paranoia-level/2 > max 1
+920230	paranoia-level/2 > max 1
+920271	paranoia-level/2 > max 1
+920320	paranoia-level/2 > max 1
+920121	paranoia-level/2 > max 1
+920451	paranoia-level/2 > max 1
+920240	paranoia-level/2 > max 1
+920650	paranoia-level/2 > max 1
+920015	non-blocking helper rule (pass)
+920016	non-blocking helper rule (pass)
+920272	paranoia-level/3 > max 1
+920300	paranoia-level/3 > max 1
+920490	paranoia-level/3 > max 1
+920510	paranoia-level/3 > max 1
+920521	paranoia-level/3 > max 1
+920017	non-blocking helper rule (pass)
+920018	non-blocking helper rule (pass)
+920202	paranoia-level/4 > max 1
+920273	paranoia-level/4 > max 1
+920274	paranoia-level/4 > max 1
+920275	paranoia-level/4 > max 1
+920460	paranoia-level/4 > max 1
+921011	non-blocking helper rule (pass)
+921012	non-blocking helper rule (pass)
+921160	quarantined: broad/stateful when standalone
+921013	non-blocking helper rule (pass)
+921014	non-blocking helper rule (pass)
+921151	paranoia-level/2 > max 1
+921422	paranoia-level/2 > max 1
+921015	non-blocking helper rule (pass)
+921016	non-blocking helper rule (pass)
+921230	paranoia-level/3 > max 1
+921170	quarantined: broad/stateful when standalone
+921180	paranoia-level/3 > max 1
+921210	paranoia-level/3 > max 1
+921017	non-blocking helper rule (pass)
+921018	non-blocking helper rule (pass)
+921220	paranoia-level/4 > max 1
+922160	non-blocking helper rule (pass)
+922100	operator @eq
+922140	non-blocking helper rule (pass)
+922150	non-blocking helper rule (pass)
+922110	TX/collection variable
+922120	no mappable variables
+922130	no mappable variables
+930011	non-blocking helper rule (pass)
+930012	non-blocking helper rule (pass)
+930013	non-blocking helper rule (pass)
+930014	non-blocking helper rule (pass)
+930121	paranoia-level/2 > max 1
+930015	non-blocking helper rule (pass)
+930016	non-blocking helper rule (pass)
+930017	non-blocking helper rule (pass)
+930018	non-blocking helper rule (pass)
+931011	non-blocking helper rule (pass)
+931012	non-blocking helper rule (pass)
+931013	non-blocking helper rule (pass)
+931014	non-blocking helper rule (pass)
+931130	paranoia-level/2 > max 1
+931131	paranoia-level/2 > max 1
+931015	non-blocking helper rule (pass)
+931016	non-blocking helper rule (pass)
+931017	non-blocking helper rule (pass)
+931018	non-blocking helper rule (pass)
+932011	non-blocking helper rule (pass)
+932012	non-blocking helper rule (pass)
+932230	degenerate chunk dropped: chain head matches 3/25 benign cdnrays (e.g. ['Nice post, thanks!', 'Total: $42 (incl. tax)']) -> discriminating child condition was lost
+932230	degenerate chunk dropped: chain head matches 2/25 benign cdnrays (e.g. ['Total: $42 (incl. tax)', 'sid=abc123; theme=dark']) -> discriminating child condition was lost
+932250	degenerate chunk dropped: chain head matches 3/25 benign cdnrays (e.g. ['Nice post, thanks!', 'Total: $42 (incl. tax)']) -> discriminating child condition was lost
+932250	degenerate chunk dropped: chain head matches 2/25 benign cdnrays (e.g. ['Total: $42 (incl. tax)', 'sid=abc123; theme=dark']) -> discriminating child condition was lost
+932013	non-blocking helper rule (pass)
+932014	non-blocking helper rule (pass)
+932371	paranoia-level/2 > max 1
+932231	paranoia-level/2 > max 1
+932131	paranoia-level/2 > max 1
+932200	paranoia-level/2 > max 1
+932205	paranoia-level/2 > max 1
+932206	paranoia-level/2 > max 1
+932207	paranoia-level/2 > max 1
+932220	paranoia-level/2 > max 1
+932240	paranoia-level/2 > max 1
+932281	paranoia-level/2 > max 1
+932210	paranoia-level/2 > max 1
+932300	paranoia-level/2 > max 1
+932310	paranoia-level/2 > max 1
+932320	paranoia-level/2 > max 1
+932236	paranoia-level/2 > max 1
+932239	paranoia-level/2 > max 1
+932161	paranoia-level/2 > max 1
+932390	paranoia-level/2 > max 1
+932015	non-blocking helper rule (pass)
+932016	non-blocking helper rule (pass)
+932232	paranoia-level/3 > max 1
+932237	paranoia-level/3 > max 1
+932238	paranoia-level/3 > max 1
+932400	paranoia-level/3 > max 1
+932290	paranoia-level/3 > max 1
+932190	paranoia-level/3 > max 1
+932350	paranoia-level/3 > max 1
+932301	paranoia-level/3 > max 1
+932311	paranoia-level/3 > max 1
+932321	paranoia-level/3 > max 1
+932331	paranoia-level/3 > max 1
+932271	paranoia-level/3 > max 1
+932017	non-blocking helper rule (pass)
+932018	non-blocking helper rule (pass)
+933011	non-blocking helper rule (pass)
+933012	non-blocking helper rule (pass)
+933013	non-blocking helper rule (pass)
+933014	non-blocking helper rule (pass)
+933151	paranoia-level/2 > max 1
+933152	paranoia-level/2 > max 1
+933153	paranoia-level/2 > max 1
+933015	non-blocking helper rule (pass)
+933016	non-blocking helper rule (pass)
+933131	paranoia-level/3 > max 1
+933161	paranoia-level/3 > max 1
+933111	paranoia-level/3 > max 1
+933190	paranoia-level/3 > max 1
+933211	paranoia-level/3 > max 1
+933017	non-blocking helper rule (pass)
+933018	non-blocking helper rule (pass)
+934011	non-blocking helper rule (pass)
+934012	non-blocking helper rule (pass)
+934013	non-blocking helper rule (pass)
+934014	non-blocking helper rule (pass)
+934101	paranoia-level/2 > max 1
+934120	paranoia-level/2 > max 1
+934140	paranoia-level/2 > max 1
+934180	paranoia-level/2 > max 1
+934220	paranoia-level/2 > max 1
+934015	non-blocking helper rule (pass)
+934016	non-blocking helper rule (pass)
+934210	paranoia-level/3 > max 1
+934017	non-blocking helper rule (pass)
+934018	non-blocking helper rule (pass)
+941011	non-blocking helper rule (pass)
+941012	non-blocking helper rule (pass)
+941010	non-blocking helper rule (pass)
+941013	non-blocking helper rule (pass)
+941014	non-blocking helper rule (pass)
+941101	paranoia-level/2 > max 1
+941150	paranoia-level/2 > max 1
+941181	paranoia-level/2 > max 1
+941320	paranoia-level/2 > max 1
+941330	paranoia-level/2 > max 1
+941340	paranoia-level/2 > max 1
+941380	paranoia-level/2 > max 1
+941015	non-blocking helper rule (pass)
+941016	non-blocking helper rule (pass)
+941017	non-blocking helper rule (pass)
+941018	non-blocking helper rule (pass)
+942011	non-blocking helper rule (pass)
+942012	non-blocking helper rule (pass)
+942013	non-blocking helper rule (pass)
+942014	non-blocking helper rule (pass)
+942120	paranoia-level/2 > max 1
+942130	paranoia-level/2 > max 1
+942131	paranoia-level/2 > max 1
+942150	paranoia-level/2 > max 1
+942180	paranoia-level/2 > max 1
+942200	paranoia-level/2 > max 1
+942210	paranoia-level/2 > max 1
+942260	paranoia-level/2 > max 1
+942300	paranoia-level/2 > max 1
+942310	paranoia-level/2 > max 1
+942330	paranoia-level/2 > max 1
+942340	paranoia-level/2 > max 1
+942361	paranoia-level/2 > max 1
+942362	paranoia-level/2 > max 1
+942370	paranoia-level/2 > max 1
+942380	paranoia-level/2 > max 1
+942390	paranoia-level/2 > max 1
+942400	paranoia-level/2 > max 1
+942410	paranoia-level/2 > max 1
+942470	paranoia-level/2 > max 1
+942480	paranoia-level/2 > max 1
+942430	paranoia-level/2 > max 1
+942440	paranoia-level/2 > max 1
+942450	paranoia-level/2 > max 1
+942510	paranoia-level/2 > max 1
+942520	paranoia-level/2 > max 1
+942521	paranoia-level/2 > max 1
+942522	paranoia-level/2 > max 1
+942101	paranoia-level/2 > max 1
+942152	paranoia-level/2 > max 1
+942321	paranoia-level/2 > max 1
+942015	non-blocking helper rule (pass)
+942016	non-blocking helper rule (pass)
+942251	paranoia-level/3 > max 1
+942490	paranoia-level/3 > max 1
+942420	paranoia-level/3 > max 1
+942431	paranoia-level/3 > max 1
+942460	paranoia-level/3 > max 1
+942511	paranoia-level/3 > max 1
+942530	paranoia-level/3 > max 1
+942017	non-blocking helper rule (pass)
+942018	non-blocking helper rule (pass)
+942421	paranoia-level/4 > max 1
+942432	paranoia-level/4 > max 1
+943011	non-blocking helper rule (pass)
+943012	non-blocking helper rule (pass)
+943013	non-blocking helper rule (pass)
+943014	non-blocking helper rule (pass)
+943015	non-blocking helper rule (pass)
+943016	non-blocking helper rule (pass)
+943017	non-blocking helper rule (pass)
+943018	non-blocking helper rule (pass)
+944011	non-blocking helper rule (pass)
+944012	non-blocking helper rule (pass)
+944013	non-blocking helper rule (pass)
+944014	non-blocking helper rule (pass)
+944151	paranoia-level/2 > max 1
+944200	paranoia-level/2 > max 1
+944210	paranoia-level/2 > max 1
+944240	paranoia-level/2 > max 1
+944250	paranoia-level/2 > max 1
+944260	paranoia-level/2 > max 1
+944015	non-blocking helper rule (pass)
+944016	non-blocking helper rule (pass)
+944300	paranoia-level/3 > max 1
+944017	non-blocking helper rule (pass)
+944018	non-blocking helper rule (pass)
+944152	paranoia-level/4 > max 1
+949052	non-blocking helper rule (pass)
+949152	non-blocking helper rule (pass)
+949053	non-blocking helper rule (pass)
+949153	non-blocking helper rule (pass)
+949054	non-blocking helper rule (pass)
+949154	non-blocking helper rule (pass)
+949055	non-blocking helper rule (pass)
+949155	non-blocking helper rule (pass)
+949060	non-blocking helper rule (pass)
+949160	non-blocking helper rule (pass)
+949061	non-blocking helper rule (pass)
+949161	non-blocking helper rule (pass)
+949062	non-blocking helper rule (pass)
+949162	non-blocking helper rule (pass)
+949063	non-blocking helper rule (pass)
+949163	non-blocking helper rule (pass)
+949111	operator @ge
+949110	operator @ge
+949011	non-blocking helper rule (pass)
+949012	non-blocking helper rule (pass)
+949013	non-blocking helper rule (pass)
+949014	non-blocking helper rule (pass)
+949015	non-blocking helper rule (pass)
+949016	non-blocking helper rule (pass)
+949017	non-blocking helper rule (pass)
+949018	non-blocking helper rule (pass)
+950020	non-blocking helper rule (pass)
+950021	non-blocking helper rule (pass)
+950022	non-blocking helper rule (pass)
+950011	non-blocking helper rule (pass)
+950012	non-blocking helper rule (pass)
+950013	non-blocking helper rule (pass)
+950014	non-blocking helper rule (pass)
+950100	paranoia-level/2 > max 1
+950015	non-blocking helper rule (pass)
+950016	non-blocking helper rule (pass)
+950017	non-blocking helper rule (pass)
+950018	non-blocking helper rule (pass)
+951011	non-blocking helper rule (pass)
+951012	non-blocking helper rule (pass)
+951100	non-blocking helper rule (pass)
+951013	non-blocking helper rule (pass)
+951014	non-blocking helper rule (pass)
+951015	non-blocking helper rule (pass)
+951016	non-blocking helper rule (pass)
+951017	non-blocking helper rule (pass)
+951018	non-blocking helper rule (pass)
+952011	non-blocking helper rule (pass)
+952012	non-blocking helper rule (pass)
+952013	non-blocking helper rule (pass)
+952014	non-blocking helper rule (pass)
+952015	non-blocking helper rule (pass)
+952016	non-blocking helper rule (pass)
+952017	non-blocking helper rule (pass)
+952018	non-blocking helper rule (pass)
+953011	non-blocking helper rule (pass)
+953012	non-blocking helper rule (pass)
+953013	non-blocking helper rule (pass)
+953014	non-blocking helper rule (pass)
+953101	paranoia-level/2 > max 1
+953015	non-blocking helper rule (pass)
+953016	non-blocking helper rule (pass)
+953017	non-blocking helper rule (pass)
+953018	non-blocking helper rule (pass)
+954011	non-blocking helper rule (pass)
+954012	non-blocking helper rule (pass)
+954130	no mappable variables
+954013	non-blocking helper rule (pass)
+954014	non-blocking helper rule (pass)
+954101	paranoia-level/2 > max 1
+954015	non-blocking helper rule (pass)
+954016	non-blocking helper rule (pass)
+954017	non-blocking helper rule (pass)
+954018	non-blocking helper rule (pass)
+955011	non-blocking helper rule (pass)
+955012	non-blocking helper rule (pass)
+955013	non-blocking helper rule (pass)
+955014	non-blocking helper rule (pass)
+955350	paranoia-level/2 > max 1
+955015	non-blocking helper rule (pass)
+955016	non-blocking helper rule (pass)
+955017	non-blocking helper rule (pass)
+955018	non-blocking helper rule (pass)
+956011	non-blocking helper rule (pass)
+956012	non-blocking helper rule (pass)
+956013	non-blocking helper rule (pass)
+956014	non-blocking helper rule (pass)
+956110	paranoia-level/2 > max 1
+956015	non-blocking helper rule (pass)
+956016	non-blocking helper rule (pass)
+956017	non-blocking helper rule (pass)
+956018	non-blocking helper rule (pass)
+959052	non-blocking helper rule (pass)
+959152	non-blocking helper rule (pass)
+959053	non-blocking helper rule (pass)
+959153	non-blocking helper rule (pass)
+959054	non-blocking helper rule (pass)
+959154	non-blocking helper rule (pass)
+959055	non-blocking helper rule (pass)
+959155	non-blocking helper rule (pass)
+959060	non-blocking helper rule (pass)
+959160	non-blocking helper rule (pass)
+959061	non-blocking helper rule (pass)
+959161	non-blocking helper rule (pass)
+959062	non-blocking helper rule (pass)
+959162	non-blocking helper rule (pass)
+959063	non-blocking helper rule (pass)
+959163	non-blocking helper rule (pass)
+959101	operator @ge
+959100	operator @ge
+959011	non-blocking helper rule (pass)
+959012	non-blocking helper rule (pass)
+959013	non-blocking helper rule (pass)
+959014	non-blocking helper rule (pass)
+959015	non-blocking helper rule (pass)
+959016	non-blocking helper rule (pass)
+959017	non-blocking helper rule (pass)
+959018	non-blocking helper rule (pass)
+980041	phase 5
+980042	phase 5
+980043	phase 5
+980044	phase 5
+980045	phase 5
+980046	phase 5
+980047	phase 5
+980048	phase 5
+980049	phase 5
+980050	phase 5
+980051	phase 5
+980011	non-blocking helper rule (pass)
+980012	non-blocking helper rule (pass)
+980013	non-blocking helper rule (pass)
+980014	non-blocking helper rule (pass)
+980015	non-blocking helper rule (pass)
+980016	non-blocking helper rule (pass)
+980017	non-blocking helper rule (pass)
+980018	non-blocking helper rule (pass)
