@@ -3,7 +3,7 @@
 
 FROM alpine:latest AS build
 
-ENV NGINX_VERSION nginx-1.28.0
+ENV NGINX_VERSION nginx-1.31.9
 
 COPY naxsi_src /naxsi_src
 
