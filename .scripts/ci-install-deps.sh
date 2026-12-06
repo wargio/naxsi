@@ -74,6 +74,9 @@ case $ID in
     ubuntu)
         echo "found debian $VERSION_CODENAME"
         case $VERSION_CODENAME in
+            resolute)
+                install_deps_apt_get "libpcre2-dev"
+                ;;
             noble)
                 # required to call apt source
                 chmod 777 .
