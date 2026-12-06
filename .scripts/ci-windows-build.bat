@@ -25,6 +25,21 @@ popd || exit /b 1
 
 robocopy %NAXSI_DIR%/naxsi_src %NW_DIR%/modules/naxsi_src /e /nfl /ndl /njh /njs /nc /ns /np
 
+rem Locate the latest Visual Studio installation with the C++ toolchain
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" (
+  echo ERROR: vswhere.exe not found: [%VSWHERE%]
+  exit /b 1
+)
+set VS_DIR=
+for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_DIR=%%i"
+if "%VS_DIR%" == "" (
+  echo ERROR: Visual Studio installation with C++ tools not found
+  exit /b 1
+)
+set "VCVARS=%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+set VCVARS=%VCVARS:\=/%
+
 pushd "%NW_DIR%" || exit /b 1
-scripts\build.bat "C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build/vcvars64.bat" nossl
+scripts\build.bat "%VCVARS%" nossl
 popd || exit /b 1

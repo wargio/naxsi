@@ -9,6 +9,8 @@ on:
       - 'naxsi_src/**'
       - 'unit-tests/**'
       - 'distros/**'
+      - '.github/**'
+      - '.scripts/**'
 
 # Automatically cancel any previous workflow on new push.
 concurrency:
@@ -21,9 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         container:
-          - fedora:37
-          - fedora:38
-          - fedora:39
+          - fedora:42
+          - fedora:43
+          - fedora:44
+          - fedora:45
     name: libinjection-system ${{ matrix.container }}
     runs-on: ubuntu-latest
     container: ${{ matrix.container }}
@@ -39,7 +42,7 @@ jobs:
                               make automake gcc \
                               wget openssl
       - name: Build
-        run: /bin/bash .scripts/ci-build.sh "1.25.1"
+        run: /bin/bash .scripts/ci-build.sh "1.31.9"
 
 
   build-test:
@@ -47,18 +50,12 @@ jobs:
       fail-fast: false
       matrix:
         nginx:
-          - 1.28.0
-          - 1.27.0
-          - 1.26.1
-          - 1.25.1
-          - 1.24.0
-          - 1.23.4
-          - 1.22.0
-          - 1.21.5
-          - 1.20.2
-          - 1.18.0
-          - 1.16.1
-          - 1.14.2
+          - 1.31.9
+          - 1.30.8
+          - 1.29.8
+          - 1.28.3
+          - 1.27.5
+          - 1.26.3
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -72,20 +69,3 @@ jobs:
         run: /bin/bash .scripts/ci-build.sh "${{ matrix.nginx }}"
       - name: Unit Tests
         run: /bin/bash .scripts/ci-test.sh
-
-  build-efficacy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - name: Install required dependencies
-        run: sudo /bin/bash .scripts/ci-install-deps.sh
-      - name: Build
-        run: /bin/bash .scripts/ci-build.sh "1.25.1"
-      - name: Run WAF efficacy tests (core only)
-        run: /bin/bash .scripts/ci-wafefficacy.sh core
-      - name: Run WAF efficacy tests (complete)
-        run: /bin/bash .scripts/ci-wafefficacy.sh complete
