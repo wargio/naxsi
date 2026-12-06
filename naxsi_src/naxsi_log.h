@@ -7,6 +7,11 @@
 #include <naxsi.h>
 #include <naxsi_const.h>
 
+/* naxsi_log_t.as_extensive values: selects the text log prefix */
+#define NAXSI_LOG_TYPE_FMT       0 ///< NAXSI_FMT
+#define NAXSI_LOG_TYPE_EXTENSIVE 1 ///< NAXSI_EXLOG
+#define NAXSI_LOG_TYPE_WHITELIST 2 ///< NAXSI_WLLOG
+
 typedef struct naxsi_log_s
 {
   char                buffer[NGX_MAX_ERROR_STR]; ///< log buffer
@@ -14,7 +19,7 @@ typedef struct naxsi_log_s
   const char*         rid;                       ///< request id
   ngx_http_request_t* r;                         ///< request to log
   int                 as_json;                   ///< log is json
-  int                 as_extensive;              ///< log is extensive
+  int                 as_extensive;              ///< log type (NAXSI_LOG_TYPE_*)
 } naxsi_log_t;
 
 void

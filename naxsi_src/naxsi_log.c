@@ -27,7 +27,9 @@ naxsi_log_as_text_flush(naxsi_log_t* log, ngx_int_t extend)
                   ngx_log,
                   0,
                   "%s: %s",
-                  log->as_extensive ? "NAXSI_EXLOG" : "NAXSI_FMT",
+                  log->as_extensive == NAXSI_LOG_TYPE_WHITELIST ? "NAXSI_WLLOG"
+                  : log->as_extensive                           ? "NAXSI_EXLOG"
+                                                                : "NAXSI_FMT",
                   log->buffer);
   }
   if (extend) {

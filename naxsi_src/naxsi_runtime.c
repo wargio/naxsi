@@ -11,6 +11,15 @@
 /* used to store locations during the configuration time.
    then, accessed by the hashtable building feature during "init" time. */
 
+/* reports the whitelist rule that matched and returns 1 */
+#define NX_WL_FOUND(out, rule)                                                                     \
+  do {                                                                                             \
+    if (out) {                                                                                     \
+      *(out) = (rule);                                                                             \
+    }                                                                                              \
+    return (1);                                                                                    \
+  } while (0)
+
 /*
 ** Static defined rules struct for internal rules.
 ** We use those to be able to call is_rule_whitelisted_n() on those
@@ -26,7 +35,7 @@
     /*sscores*/ NULL,                                            \
     /*block*/ block,       /*allow*/ 0,                          \
     /*drop*/ drop,         /*log*/ 0,                            \
-    /*br ptrs*/ NULL                                             \
+    /*br ptrs*/ NULL,      /*source*/ NULL                       \
   }
 
 InternalRule(nx_int__weird_request,           1, 1, 0);
@@ -296,6 +305,30 @@ ngx_http_process_basic_rule_buffer(ngx_str_t* str, ngx_http_rule_t* rl, ngx_int_
 ** returns (1) if rule is whitelisted, else (0)
 */
 
+/*
+** Checks the rule id against a (merged) hashed whitelist and,
+** when whitelisted, reports which original whitelist rule allowed it.
+*/
+static int
+nx_check_wl_ids(ngx_http_whitelist_rule_t* b, ngx_int_t rule_id, ngx_http_rule_t** wl_rule)
+{
+  ngx_uint_t i;
+
+  if (!nx_check_ids(rule_id, b->ids)) {
+    return (0);
+  }
+  if (wl_rule && b->sources) {
+    ngx_http_rule_t** sources = b->sources->elts;
+    for (i = 0; i < b->sources->nelts; i++) {
+      if (nx_check_ids(rule_id, sources[i]->wlid_array)) {
+        *wl_rule = sources[i];
+        break;
+      }
+    }
+  }
+  return (1);
+}
+
 int
 ngx_http_naxsi_is_whitelist_adapted(ngx_http_whitelist_rule_t* b,
                                     ngx_str_t*                 name,
@@ -303,7 +336,8 @@ ngx_http_naxsi_is_whitelist_adapted(ngx_http_whitelist_rule_t* b,
                                     ngx_http_rule_t*           r,
                                     ngx_http_request_t*        req,
                                     naxsi_match_type_t         type,
-                                    ngx_int_t                  target_name)
+                                    ngx_int_t                  target_name,
+                                    ngx_http_rule_t**          wl_rule)
 {
   /* if something was found, check the rule ID */
   if (!b) {
@@ -350,7 +384,7 @@ ngx_http_naxsi_is_whitelist_adapted(ngx_http_whitelist_rule_t* b,
     // False Positive, there was a whitelist that matches the argument name,
     // But is was actually matching an existing URI name.
     if (b->zone == ANY && (zone == ARGS || zone == BODY || zone == HEADERS)) {
-      return (nx_check_ids(r->rule_id, b->ids));
+      return (nx_check_wl_ids(b, r->rule_id, wl_rule));
     } else if (zone != b->zone || b->uri_only) {
       NX_DEBUG(_debug_whitelist_compat,
                NGX_LOG_DEBUG_HTTP,
@@ -359,7 +393,7 @@ ngx_http_naxsi_is_whitelist_adapted(ngx_http_whitelist_rule_t* b,
                "bad whitelist, name match, but WL was only on URL.");
       return (0);
     }
-    return (nx_check_ids(r->rule_id, b->ids));
+    return (nx_check_wl_ids(b, r->rule_id, wl_rule));
   }
   if (type == URI_ONLY || type == MIXED) {
     /* zone must match */
@@ -381,7 +415,7 @@ ngx_http_naxsi_is_whitelist_adapted(ngx_http_whitelist_rule_t* b,
       return (0);
     }
 
-    return (nx_check_ids(r->rule_id, b->ids));
+    return (nx_check_wl_ids(b, r->rule_id, wl_rule));
   }
   NX_DEBUG(_debug_whitelist_compat,
            NGX_LOG_DEBUG_HTTP,
@@ -541,7 +575,8 @@ ngx_http_naxsi_is_rule_whitelisted_rx(ngx_http_request_t*        req,
                                       ngx_http_rule_t*           r,
                                       ngx_str_t*                 name,
                                       naxsi_match_zone_t         zone,
-                                      ngx_int_t                  target_name)
+                                      ngx_int_t                  target_name,
+                                      ngx_http_rule_t**          wl_rule)
 {
   ngx_http_rule_t* p;
   ngx_uint_t       i, x;
@@ -721,8 +756,12 @@ ngx_http_naxsi_is_rule_whitelisted_rx(ngx_http_request_t*        req,
                0,
                "wut, rule whitelisted by rx.");
 
-      if (nx_check_ids(r->rule_id, p->wlid_array) == 1)
+      if (nx_check_ids(r->rule_id, p->wlid_array) == 1) {
+        if (wl_rule) {
+          *wl_rule = p;
+        }
         return (1);
+      }
     } else {
       NX_DEBUG(_debug_wl_debug_rx, NGX_LOG_DEBUG_HTTP, req->connection->log, 0, "not good ----");
     }
@@ -736,7 +775,8 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                                      ngx_http_rule_t*           r,
                                      ngx_str_t*                 name,
                                      naxsi_match_zone_t         zone,
-                                     ngx_int_t                  target_name)
+                                     ngx_int_t                  target_name,
+                                     ngx_http_rule_t**          wl_rule)
 {
   ngx_int_t                  k            = 0;
   ngx_http_whitelist_rule_t* b            = NULL;
@@ -802,7 +842,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                    0,
                    "rule %d is fully disabled",
                    r->rule_id);
-          return (1);
+          NX_WL_FOUND(wl_rule, dr[i]);
         }
 
         /* if exc is in name, but rule is not specificaly disabled for name (and
@@ -819,7 +859,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in ANY",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case ARGS:
@@ -830,7 +870,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in ARGS",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case HEADERS:
@@ -841,7 +881,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in HEADERS",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case BODY:
@@ -852,7 +892,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in BODY",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case RAW_BODY:
@@ -863,7 +903,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in BODY",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case FILE_EXT:
@@ -874,7 +914,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        0,
                        "rule %d is disabled in FILE_EXT",
                        r->rule_id);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           case URL:
@@ -886,7 +926,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                        "rule %d is disabled in URL zone:%d",
                        r->rule_id,
                        zone);
-              return (1);
+              NX_WL_FOUND(wl_rule, dr[i]);
             }
             break;
           default:
@@ -916,7 +956,8 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
              name);
     /* try to find in hashtables */
     b = nx_find_wl_in_hash(req, name, cf, zone);
-    if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, NAME_ONLY, target_name)) {
+    if (ngx_http_naxsi_is_whitelist_adapted(
+          b, name, zone, r, req, NAME_ONLY, target_name, wl_rule)) {
       return (1);
     }
     /*prefix hash with '#', to find whitelists that would be done only on
@@ -939,7 +980,8 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
     b = nx_find_wl_in_hash(req, &tmp_hashname, cf, zone);
     ngx_pfree(req->pool, tmp_hashname.data);
     tmp_hashname.data = NULL;
-    if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, NAME_ONLY, target_name)) {
+    if (ngx_http_naxsi_is_whitelist_adapted(
+          b, name, zone, r, req, NAME_ONLY, target_name, wl_rule)) {
       return (1);
     }
   }
@@ -972,7 +1014,8 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
 
     NX_DEBUG(_debug_whitelist_compat, NGX_LOG_DEBUG_HTTP, req->connection->log, 0, "%p", b);
 
-    if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, URI_ONLY, target_name)) {
+    if (ngx_http_naxsi_is_whitelist_adapted(
+          b, name, zone, r, req, URI_ONLY, target_name, wl_rule)) {
       return (1);
     }
   }
@@ -994,7 +1037,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
   b = nx_find_wl_in_hash(req, &tmp_hashname, cf, zone);
   ngx_pfree(req->pool, tmp_hashname.data);
   tmp_hashname.data = NULL;
-  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, URI_ONLY, target_name)) {
+  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, URI_ONLY, target_name, wl_rule)) {
     return (1);
   }
 
@@ -1017,7 +1060,7 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
   b = nx_find_wl_in_hash(req, &tmp_hashname, cf, zone);
   ngx_pfree(req->pool, tmp_hashname.data);
   tmp_hashname.data = NULL;
-  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, URI_ONLY, target_name)) {
+  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, URI_ONLY, target_name, wl_rule)) {
     return (1);
   }
 
@@ -1047,14 +1090,14 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
   b = nx_find_wl_in_hash(req, &(tmp_hashname), cf, zone);
   ngx_pfree(req->pool, tmp_hashname.data);
 
-  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, MIXED, target_name)) {
+  if (ngx_http_naxsi_is_whitelist_adapted(b, name, zone, r, req, MIXED, target_name, wl_rule)) {
     return (1);
   }
 
   /*
   ** Look it up in regexed whitelists for matchzones
   */
-  if (ngx_http_naxsi_is_rule_whitelisted_rx(req, cf, r, name, zone, target_name) == 1) {
+  if (ngx_http_naxsi_is_rule_whitelisted_rx(req, cf, r, name, zone, target_name, wl_rule) == 1) {
     NX_DEBUG(
       _debug_wl_debug_rx, NGX_LOG_DEBUG_HTTP, req->connection->log, 0, "Whitelisted by RX !");
 
@@ -1231,7 +1274,8 @@ ngx_http_apply_rulematch_v_n(ngx_http_rule_t*        r,
   ngx_http_special_score_t * sc, *rsc;
   ngx_http_naxsi_loc_conf_t* cf;
   ngx_http_matched_rule_t*   mr;
-  ngx_str_t                  empty = ngx_string("");
+  ngx_http_rule_t*           wl_rule = NULL;
+  ngx_str_t                  empty   = ngx_string("");
 
   if (!name) {
     name = &empty;
@@ -1243,10 +1287,14 @@ ngx_http_apply_rulematch_v_n(ngx_http_rule_t*        r,
   cf = ngx_http_get_module_loc_conf(req, ngx_http_naxsi_module);
   if (!cf || !ctx)
     return (0);
-  if (ngx_http_naxsi_is_rule_whitelisted_n(req, cf, r, name, zone, target_name) == 1) {
+  if (ngx_http_naxsi_is_rule_whitelisted_n(req, cf, r, name, zone, target_name, &wl_rule) == 1) {
 
     NX_DEBUG(
       _debug_whitelist_light, NGX_LOG_DEBUG_HTTP, req->connection->log, 0, "rule is whitelisted.");
+
+    if (ctx->whitelist_log) {
+      naxsi_log_whitelist(ctx, req, name, r, wl_rule, zone, target_name);
+    }
 
     return (0);
   }

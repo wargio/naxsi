@@ -2,7 +2,7 @@
 
 Naxsi utilizes NGINX's `error_log` feature to produce logs; specifically, it offers two types of error logs that can be generated: one in **URL-encoded format** (which is the default option) and another in **JSON format**.
 
-These logs are `action log` and `extended log`. They include detailed information about the triggered rules, content identified, paths and request IDs for comprehensive security monitoring and analysis.
+These logs are `action log`, `extended log` and `whitelist log`. They include detailed information about the triggered rules, content identified, paths and request IDs for comprehensive security monitoring and analysis.
 
 > ⚠️ Warning
 >
@@ -58,9 +58,33 @@ Extended logs needs to be enabled by adding `set $naxsi_extensive_log 1;` or via
 
 *Action format logs* can be distinguished by *extended logs* the presence of `cscore` & `score` keywords; *Extended logs* are also the only ones having the `content` keyword.
 
+## Whitelist Logs
+
+Whitelist logs needs to be enabled by adding `set $naxsi_whitelist_log 1;` or via the runtime modifier `naxsi_whitelist_log` to the NGINX configuration.
+
+Every time a [whitelist](whitelist.md) prevents a rule from matching, Naxsi logs which whitelist was used; this helps finding the whitelists which are not used anymore and can be removed (a whitelist that never appears in these logs over a long period of time is very likely obsolete):
+
+- `ip`: Client IP
+- `server`: Nginx server name
+- `location`: Name of the NGINX `location` block handling the request, for example `/api/`.
+- `rid`: Request Identifier (matches the `request_id` NGINX value).
+- `uri`: Request URI
+- `id`: Identifier of the rule that was whitelisted
+- `zone`: Request [matchzone](matchzones.md), for example `URL`.
+- `var_name`: Request variable name where the match has happen, for example `foo_bar[]`.
+- `wl`: Identifier of the whitelist (`BasicRule wl:...`) that was used, which is the configuration file and line where the whitelist is defined, for example `/etc/nginx/naxsi_whitelist.rules:12`.
+
+> ℹ️ Info
+>
+> These logs are generated for every whitelisted match, thus they can be very verbose; it is recommended to enable them only for the time needed to collect the information.
+>
+> The matched content is not logged; use the extended logs if you need it.
+
+*Whitelist logs* are the only ones having the `wl` keyword.
+
 ## URL Encoded logs
 
-**This is the default logging format for Naxsi**; These logs are always preceded by `NAXSI_FMT` (action logs) or `NAXSI_EXLOG` (extended logs) and the values of each logged info is `url-encoded`.
+**This is the default logging format for Naxsi**; These logs are always preceded by `NAXSI_FMT` (action logs), `NAXSI_EXLOG` (extended logs) or `NAXSI_WLLOG` (whitelist logs) and the values of each logged info is `url-encoded`.
 
 Example:
 
@@ -70,11 +94,17 @@ Example:
 2024/12/26 12:27:44 [error] 3829059#0: *4 NAXSI_FMT: ip=127.0.0.1&server=localhost&uri=%2Fx%2Cy&config=learning&rid=70d8cd8818e7e27a11d14df63c676227&cscore0=$SQL&score0=8&zone0=URL&id0=1015&var_name0=&zone1=ARGS&id1=1015&var_name1=uuu, client: 127.0.0.1, server: localhost, request: "GET /x,y?uuu=b,c HTTP/1.1", host: "localhost"
 ```
 
+Example of whitelist log:
+
+```
+2026/12/06 17:02:11 [error] 3830112#0: *7 NAXSI_WLLOG: ip=127.0.0.1&server=localhost&location=%2F&rid=2c86a92461f03efb310dbfd6211c7507&uri=%2Fsearch&id=1000&zone=ARGS&var_name=q&wl=%2Fetc%2Fnginx%2Fnaxsi_whitelist.rules%3A12, client: 127.0.0.1, server: localhost, request: "GET /search?q=select HTTP/1.1", host: "localhost"
+```
+
 ## JSON logs
 
 This logs format needs to be enabled via `set $naxsi_json_log 1;` or via the runtime modifier `naxsi_json_log`.
 
-*Action logs* can be distinguished by *extended logs* the presence of `cscore` & `score` keywords; *Extended logs* are also the only ones having the `content` keyword.
+*Action logs* can be distinguished by *extended logs* the presence of `cscore` & `score` keywords; *Extended logs* are also the only ones having the `content` keyword; *Whitelist logs* are the only ones having the `wl` keyword.
 
 ```
 2024/12/26 12:28:37 [error] 3829158#0: *4 {"ip":"127.0.0.1","server":"localhost","rid":"1d27ac3c0b10bbb8783d109213f3f4cd","uri":"/x,y","id":1015,"zone":"URL","var_name":"","content":"/x,y"}, client: 127.0.0.1, server: localhost, request: "GET /x,y?uuu=b,c HTTP/1.1", host: "localhost"
@@ -112,5 +142,26 @@ Here is an example of how the previous JSON logs appears when formatted by utili
   "zone": "URL",
   "var_name": "",
   "content": "/x,y"
+}
+```
+
+Whitelist logs in JSON format:
+
+```
+2026/12/06 17:02:11 [error] 3830112#0: *7 {"ip":"127.0.0.1","server":"localhost","location":"/","rid":"00188f37261bbe2247fd464524945744","uri":"/search","id":1000,"zone":"ARGS","var_name":"q","wl":"/etc/nginx/naxsi_whitelist.rules:12"}, client: 127.0.0.1, server: localhost, request: "GET /search?q=select HTTP/1.1", host: "localhost"
+```
+
+```json
+// Whitelist Log
+{
+  "ip": "127.0.0.1",
+  "server": "localhost",
+  "location": "/",
+  "rid": "00188f37261bbe2247fd464524945744",
+  "uri": "/search",
+  "id": 1000,
+  "zone": "ARGS",
+  "var_name": "q",
+  "wl": "/etc/nginx/naxsi_whitelist.rules:12"
 }
 ```

@@ -52,6 +52,12 @@ Matchzones defines where a whitelist should apply for each given **id**; these o
 
 For more information and review its format, refer to the [Matchzones chapter](matchzones.md).
 
+## **Finding unused whitelists**
+
+Over time whitelists can become obsolete; by adding `set $naxsi_whitelist_log 1;` Naxsi logs every time a whitelist is used, including the configuration file and line where the whitelist is defined.
+
+Whitelists that never appear in these logs (over a long enough period of time) are not used anymore and can be removed; for more details see the [Whitelist Logs chapter](logs.md#whitelist-logs).
+
 # Go Back
 
 [Table of Contents](index.md).
