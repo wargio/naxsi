@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024, Giovanni Dante Grazioli <wargio@libero.it>
+// SPDX-FileCopyrightText: 2024, Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <ngx_config.h>

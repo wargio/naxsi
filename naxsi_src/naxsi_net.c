@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2019-2022, Giovanni Dante Grazioli <wargio@libero.it>
+// SPDX-FileCopyrightText: 2019-2022, Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 // SPDX-FileCopyrightText: 2019, Giovanni Dante Grazioli <gda@nbs-system.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 

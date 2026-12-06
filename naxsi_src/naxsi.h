@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022 wargio <deroad@libero.it>
+// SPDX-FileCopyrightText: 2022 Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 // SPDX-FileCopyrightText: 2016-2019, Thibault 'bui' Koechlin <tko@nbs-system.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 

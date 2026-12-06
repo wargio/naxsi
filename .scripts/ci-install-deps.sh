@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2025 deroad <deroad@kumo.xn--q9jyb4c>
+# SPDX-FileCopyrightText: 2025 Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 # SPDX-License-Identifier: LGPL-3.0-only
 
 patch_apt_source() {
