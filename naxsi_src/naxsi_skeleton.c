@@ -527,6 +527,8 @@ ngx_http_naxsi_merge_loc_conf(ngx_conf_t* cf, void* parent, void* child)
     conf->header_rules = prev->header_rules;
   if (conf->generic_rules == NULL)
     conf->generic_rules = prev->generic_rules;
+  if (conf->var_rules == NULL)
+    conf->var_rules = prev->var_rules;
   if (conf->tmp_wlr == NULL)
     conf->tmp_wlr = prev->tmp_wlr;
   if (conf->rxmz_wlr == NULL)
@@ -721,6 +723,27 @@ ngx_http_naxsi_conf_source(ngx_conf_t* cf)
 }
 
 /*
+** appends a copy of the rule to the (lazily created) rules array.
+*/
+static ngx_int_t
+ngx_http_naxsi_push_rule(ngx_conf_t* cf, ngx_array_t** rules, ngx_http_rule_t* rule)
+{
+  ngx_http_rule_t* rule_r;
+  if (!*rules) {
+    *rules = ngx_array_create(cf->pool, 2, sizeof(ngx_http_rule_t));
+    if (!*rules) {
+      return (NGX_ERROR); /* LCOV_EXCL_LINE */
+    }
+  }
+  rule_r = ngx_array_push(*rules);
+  if (!rule_r) {
+    return (NGX_ERROR); /* LCOV_EXCL_LINE */
+  }
+  memcpy(rule_r, rule, sizeof(ngx_http_rule_t));
+  return (NGX_OK);
+}
+
+/*
 ** my hugly configuration parsing function.
 ** should be rewritten, cause code is hugly and not bof proof at all
 ** does : top level parsing config function,
@@ -775,6 +798,12 @@ ngx_http_naxsi_br_loc_conf(ngx_conf_t* cf, ngx_command_t* cmd, void* conf)
       /* remember where the whitelist is defined, for $naxsi_whitelist_log */
       rule_r->source = ngx_http_naxsi_conf_source(cf);
       if (!rule_r->source) {
+        return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
+      }
+    }
+    /* rules matching only on a condition (if: without pattern) */
+    else if (rule.br->condition_only) {
+      if (ngx_http_naxsi_push_rule(cf, &alcf->var_rules, &rule) != NGX_OK) {
         return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
       }
     }
@@ -1237,6 +1266,14 @@ ngx_http_naxsi_read_main_conf(ngx_conf_t* cf, ngx_command_t* cmd, void* conf)
     ngx_http_naxsi_line_conf_error(cf, value);
     return (NGX_CONF_ERROR);
     /* LCOV_EXCL_STOP */
+  }
+
+  /* rules matching only on a condition (if: without pattern) */
+  if (rule.br->condition_only) {
+    if (ngx_http_naxsi_push_rule(cf, &alcf->var_rules, &rule) != NGX_OK) {
+      return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
+    }
+    return (NGX_CONF_OK);
   }
 
   if (rule.br->headers || rule.br->headers_var) {
@@ -1987,6 +2024,8 @@ ngx_http_naxsi_match_variable(ngx_http_request_t* r, ngx_http_variable_value_t* 
       zone = "URL";
     } else if (mr[i].file_ext) {
       zone = "FILE_EXT";
+    } else if (mr[i].var) {
+      zone = "VAR";
     } else {
       /* should never happen.. */
       continue;

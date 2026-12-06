@@ -14,6 +14,10 @@ Here's how they function differently based on the context:
 >
 > Example: `1%20UnioN%20SeLEct%201` becomes `1 UnioN SeLEct 1` before applying rules. 
 
+> ℹ️ Info
+>
+> The rules matching only on a [condition](conditions.md) (`if:` without search parameter) have no matchzone and are reported in the [logs](logs.md) with the zone `VAR`.
+
 ## Any Matchzone
 
 This special matchzone designated by `ANY` allows to define **rules and whitelists which matches in any area of a request**.

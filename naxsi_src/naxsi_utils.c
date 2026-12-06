@@ -679,8 +679,110 @@ ngx_http_wlr_finalize_hashtables(ngx_conf_t* cf, ngx_http_naxsi_loc_conf_t* dlc)
 ** as well as rules targetting the same argument name / zone.
 */
 
+static ngx_int_t
+naxsi_create_hashtables(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* cf);
+
+static ngx_int_t
+naxsi_same_condition(const naxsi_condition_t* a, const naxsi_condition_t* b)
+{
+  return a->index == b->index && a->negated == b->negated;
+}
+
+/*
+** moves the conditional whitelists ("if:") out of dlc->whitelist_rules:
+** the whitelists sharing the same condition are stored in a dedicated
+** (partial) location configuration with its own hashtables, which is
+** checked at runtime only when the condition holds.
+** dlc->whitelist_rules may be shared with other locations (inheritance),
+** thus a new array is created instead of modifying it.
+*/
+static ngx_int_t
+naxsi_split_condition_whitelists(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* cf)
+{
+  ngx_uint_t            i, j;
+  ngx_http_rule_t*      rules;
+  ngx_http_rule_t*      rule_r;
+  ngx_array_t*          plain;
+  naxsi_condition_wl_t* group;
+
+  if (!dlc->whitelist_rules || dlc->condition_wlr) {
+    return (NGX_OK);
+  }
+  rules = dlc->whitelist_rules->elts;
+  for (i = 0; i < dlc->whitelist_rules->nelts; i++) {
+    if (rules[i].br && rules[i].br->condition) {
+      break;
+    }
+  }
+  if (i >= dlc->whitelist_rules->nelts) {
+    /* no conditional whitelists */
+    return (NGX_OK);
+  }
+
+  plain = ngx_array_create(cf->pool, dlc->whitelist_rules->nelts, sizeof(ngx_http_rule_t));
+  dlc->condition_wlr = ngx_array_create(cf->pool, 1, sizeof(naxsi_condition_wl_t));
+  if (!plain || !dlc->condition_wlr) {
+    return (NGX_ERROR); /* LCOV_EXCL_LINE */
+  }
+
+  for (i = 0; i < dlc->whitelist_rules->nelts; i++) {
+    naxsi_condition_t* condition = rules[i].br ? rules[i].br->condition : NULL;
+    if (!condition) {
+      rule_r = ngx_array_push(plain);
+    } else {
+      group = dlc->condition_wlr->elts;
+      for (j = 0; j < dlc->condition_wlr->nelts; j++) {
+        if (naxsi_same_condition(group[j].condition, condition)) {
+          break;
+        }
+      }
+      if (j < dlc->condition_wlr->nelts) {
+        group = &group[j];
+      } else {
+        group = ngx_array_push(dlc->condition_wlr);
+        if (!group) {
+          return (NGX_ERROR); /* LCOV_EXCL_LINE */
+        }
+        group->condition = condition;
+        group->wl_cf     = ngx_pcalloc(cf->pool, sizeof(ngx_http_naxsi_loc_conf_t));
+        if (!group->wl_cf) {
+          return (NGX_ERROR); /* LCOV_EXCL_LINE */
+        }
+        group->wl_cf->whitelist_rules = ngx_array_create(cf->pool, 2, sizeof(ngx_http_rule_t));
+        if (!group->wl_cf->whitelist_rules) {
+          return (NGX_ERROR); /* LCOV_EXCL_LINE */
+        }
+      }
+      rule_r = ngx_array_push(group->wl_cf->whitelist_rules);
+    }
+    if (!rule_r) {
+      return (NGX_ERROR); /* LCOV_EXCL_LINE */
+    }
+    memcpy(rule_r, &rules[i], sizeof(ngx_http_rule_t));
+  }
+
+  dlc->whitelist_rules = plain->nelts > 0 ? plain : NULL;
+
+  group = dlc->condition_wlr->elts;
+  for (j = 0; j < dlc->condition_wlr->nelts; j++) {
+    if (naxsi_create_hashtables(group[j].wl_cf, cf) != NGX_OK) {
+      return (NGX_ERROR);
+    }
+  }
+  return (NGX_OK);
+}
+
 ngx_int_t
 ngx_http_naxsi_create_hashtables_n(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* cf)
+{
+  if (naxsi_split_condition_whitelists(dlc, cf) != NGX_OK) {
+    return (NGX_ERROR);
+  }
+  return naxsi_create_hashtables(dlc, cf);
+}
+
+static ngx_int_t
+naxsi_create_hashtables(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* cf)
 {
   int                        zone, uri_idx, name_idx, ret;
   ngx_http_rule_t*           curr_r /*, *father_r*/;
@@ -860,13 +962,18 @@ ngx_http_naxsi_create_hashtables_n(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* c
   ip=<ip>&server=<server>&uri=<uri>&id=<id>&zone=<zone>&content=<content>
  */
 
-static const char* naxsi_match_zones[] = { "HEADERS",  "URL", "ARGS",    "BODY",
-                                           "FILE_EXT", "ANY", "UNKNOWN", NULL };
+/* indexed by naxsi_match_zone_t */
+static const char* naxsi_match_zones[] = {
+  [HEADERS] = "HEADERS", [URL] = "URL",           [ARGS] = "ARGS",
+  [BODY] = "BODY",       [RAW_BODY] = "RAW_BODY", [FILE_EXT] = "FILE_EXT",
+  [ANY] = "ANY",         [VAR] = "VAR",           [UNKNOWN] = "UNKNOWN",
+};
 
-static const char* naxsi_match_zones_name[] = { "HEADERS|NAME",  "URL|NAME",
-                                                "ARGS|NAME",     "BODY|NAME",
-                                                "FILE_EXT|NAME", "ANY|NAME",
-                                                "UNKNOWN|NAME",  NULL };
+static const char* naxsi_match_zones_name[] = {
+  [HEADERS] = "HEADERS|NAME", [URL] = "URL|NAME",           [ARGS] = "ARGS|NAME",
+  [BODY] = "BODY|NAME",       [RAW_BODY] = "RAW_BODY|NAME", [FILE_EXT] = "FILE_EXT|NAME",
+  [ANY] = "ANY|NAME",         [VAR] = "VAR|NAME",           [UNKNOWN] = "UNKNOWN|NAME",
+};
 
 void
 naxsi_log_extensive(ngx_http_request_ctx_t* ctx,
@@ -1046,6 +1153,8 @@ naxsi_log_match(naxsi_log_t*             log,
     strcat(matchzone, "URL");
   else if (mr->file_ext)
     strcat(matchzone, "FILE_EXT");
+  else if (mr->var)
+    strcat(matchzone, "VAR");
   if (mr->target_name)
     strcat(matchzone, "|NAME");
 

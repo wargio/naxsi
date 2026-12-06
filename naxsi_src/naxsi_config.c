@@ -33,6 +33,8 @@ void*
 naxsi_libinj_sql(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule);
 void*
 naxsi_whitelist(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule);
+void*
+naxsi_condition(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule);
 
 /*
 ** Structures related to the configuration parser
@@ -57,6 +59,7 @@ static ngx_http_naxsi_parser_t rule_parser[] = {
   { MATCH_ZONE_T, const_len(MATCH_ZONE_T), naxsi_zone },
   { NEGATIVE_T, const_len(NEGATIVE_T), naxsi_negative },
   { WHITELIST_T, const_len(WHITELIST_T), naxsi_whitelist },
+  { CONDITION_T, const_len(CONDITION_T), naxsi_condition },
   { NULL, 0, NULL }
 };
 
@@ -64,6 +67,58 @@ void*
 naxsi_negative(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule)
 {
   rule->br->negative = 1;
+  return (NGX_CONF_OK);
+}
+
+/*
+** "if:$variable" or "if:!$variable"
+** the rule (or whitelist) applies only when the condition holds.
+*/
+void*
+naxsi_condition(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule)
+{
+  naxsi_condition_t* condition;
+  u_char*            p   = tmp->data + const_len(CONDITION_T);
+  u_char*            end = tmp->data + tmp->len;
+  ngx_flag_t         neg = 0;
+
+  if (rule->br->condition) {
+    ngx_conf_log_error(NGX_LOG_EMERG, r, 0, "only one \"%s\" is allowed per rule", CONDITION_T);
+    return (NGX_CONF_ERROR);
+  }
+  if (p < end && *p == '!') {
+    neg = 1;
+    p++;
+  }
+  if (p >= end || *p != '$' || (end - p) < 2) {
+    ngx_conf_log_error(NGX_LOG_EMERG,
+                       r,
+                       0,
+                       "invalid condition \"%V\", expected \"%s$variable\" or \"%s!$variable\"",
+                       tmp,
+                       CONDITION_T,
+                       CONDITION_T);
+    return (NGX_CONF_ERROR);
+  }
+  p++; /* skip '$' */
+
+  condition = ngx_pcalloc(r->pool, sizeof(naxsi_condition_t));
+  return_value_if(!condition, NGX_CONF_ERROR);
+  condition->negated   = neg;
+  condition->name.len  = end - p;
+  condition->name.data = ngx_pcalloc(r->pool, condition->name.len + 1);
+  return_value_if(!condition->name.data, NGX_CONF_ERROR);
+  ngx_memcpy(condition->name.data, p, condition->name.len);
+
+  /*
+  ** the variable is resolved by index: it may be defined after the rule,
+  ** an unknown variable is reported by nginx at the end of the configuration.
+  */
+  condition->index = ngx_http_get_variable_index(r, &condition->name);
+  if (condition->index == NGX_ERROR) {
+    return (NGX_CONF_ERROR); /* LCOV_EXCL_LINE */
+  }
+  rule->br->condition = condition;
   return (NGX_CONF_OK);
 }
 
@@ -216,6 +271,27 @@ naxsi_zone(ngx_conf_t* r, ngx_str_t* tmp, ngx_http_rule_t* rule)
 
   tmp_ptr = (char*)tmp->data + strlen(MATCH_ZONE_T);
   tmp_end = tmp_ptr + (tmp->len - strlen(MATCH_ZONE_T));
+
+  /*
+  ** VAR is only the log zone of the rules matching on a condition
+  ** (if: without pattern), which must not define any matchzone.
+  */
+  for (const char* elem = tmp_ptr; elem < tmp_end;) {
+    const char* sep = strchr(elem, '|');
+    size_t      len = sep && sep < tmp_end ? (size_t)(sep - elem) : (size_t)(tmp_end - elem);
+    if (len == const_len(MZ_VAR_K) && !strncmp(elem, MZ_VAR_K, len)) {
+      ngx_conf_log_error(
+        NGX_LOG_EMERG,
+        r,
+        0,
+        "\"%s\" is not a valid matchzone, a rule with \"%s\" but without a pattern "
+        "must not define any matchzone (mz:)",
+        MZ_VAR_K,
+        CONDITION_T);
+      return (NGX_CONF_ERROR);
+    }
+    elem += len + 1;
+  }
 
   while (*tmp_ptr) {
     if (tmp_ptr > (char*)tmp->data && tmp_ptr[0] == '|') {
@@ -576,6 +652,34 @@ ngx_http_naxsi_cfg_parse_one_rule(ngx_conf_t*      cf,
       }
     }
     return_value_if(!valid, NGX_CONF_ERROR);
+  }
+  /*
+  ** rules with a condition but without any pattern match on the condition only
+  ** and must not define any matchzone.
+  */
+  ngx_http_basic_rule_t* br = current_rule->br;
+  if (br->condition && !current_rule->wlid_array && br->match_type == RX && !br->rx && !br->str) {
+    if (br->custom_locations || br->body || br->raw_body || br->body_var || br->headers ||
+        br->headers_var || br->url || br->args || br->args_var || br->file_ext || br->any ||
+        br->target_name) {
+      ngx_conf_log_error(NGX_LOG_EMERG,
+                         cf,
+                         0,
+                         "a rule with \"%s\" but without a pattern (rx:, str:, d:libinj_*) "
+                         "must not define any matchzone (mz:)",
+                         CONDITION_T);
+      return (NGX_CONF_ERROR);
+    }
+    if (br->negative) {
+      ngx_conf_log_error(NGX_LOG_EMERG,
+                         cf,
+                         0,
+                         "\"%s\" cannot be used on a rule without a pattern, use \"%s!$variable\"",
+                         NEGATIVE_T,
+                         CONDITION_T);
+      return (NGX_CONF_ERROR);
+    }
+    br->condition_only = 1;
   }
   /* validate the structure, and fill empty fields.*/
   if (!current_rule->log_msg) {

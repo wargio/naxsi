@@ -179,8 +179,14 @@ http {
     MainRule wl:12345 "mz:$URL:/robots.txt|URL";
     # global rule
     MainRule id:45678 "s:$UWA:8" "str:nmap" "mz:$HEADERS_VAR:User-Agent" "msg:nmap in user-agent";
+    # global rule matching when $blocked_country is true
+    MainRule id:4000001 "s:$GEO:8" "if:$blocked_country" "msg:country not allowed";
 }
 ```
+
+> 💡 Tip
+>
+> Rules and whitelists can depend on NGINX variables via `"if:$<variable>"`, see the [Conditions chapter](conditions.md).
 
 ## **BasicRule** 
 
@@ -206,8 +212,14 @@ location / {
     BasicRule wl:12345 "mz:$URL:/robots.txt|URL";
     # location-specific rule
     BasicRule id:45678 "s:$UWA:8" "str:nmap" "mz:$HEADERS_VAR:User-Agent" "msg:nmap in user-agent";
+    # location-specific whitelist applied only when $office is true
+    BasicRule wl:1302,1303 "mz:$ARGS_VAR:content" "if:$office";
 }
 ```
+
+> 💡 Tip
+>
+> Rules and whitelists can depend on NGINX variables via `"if:$<variable>"`, see the [Conditions chapter](conditions.md).
 
 ## **IgnoreIP** 
 

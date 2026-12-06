@@ -2,7 +2,7 @@
 
 A Naxsi rule is a search pattern which is applied to a request to detect malicious behaviour.
 
-A rule is defined by `MainRule` or `BasicRule` directive, an **id**, a **score**, a **search parameter** (i.e. case-insensitive string or regex), a **matchzone** and an **optional description**.
+A rule is defined by `MainRule` or `BasicRule` directive, an **id**, a **score**, a **search parameter** (i.e. case-insensitive string or regex), a **matchzone**, an **optional condition** and an **optional description**.
 
 Example of rule:
 
@@ -67,6 +67,18 @@ Each rule must define a search parameter which can be expressed as a string or r
 Matchzones defines where a search parameter shall be used for each rule.
 
 For more information and review its format, refer to the [Matchzones chapter](matchzones.md).
+
+## **Optional condition**
+
+Each rule can depend on the value of an NGINX variable via `"if:$<variable>"` (or `"if:!$<variable>"` to negate it); the rule is applied only when the condition holds.
+
+A rule with a condition but **without** search parameter and matchzone matches only on the condition, for example `MainRule id:4000001 "s:$GEO:8" "if:$blocked_country";`.
+
+> ⚠️ Warning
+>
+> The variable must have its value already available when Naxsi inspects the request (beginning of the NGINX `rewrite` phase); for example a variable defined via `set` within a `location` block is **always empty** for Naxsi.
+
+For more information, refer to the [Conditions chapter](conditions.md).
 
 ## **Optional description**
 
