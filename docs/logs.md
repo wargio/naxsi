@@ -29,8 +29,8 @@ Action logs contains the following information:
 - `id<N>`: Matched rule identifier
 - `cscore<N>`: Request score name (see [Check Rules](directives.md#checkrule)), for example `$SQL`.
 - `score<N>`: Request score value (see [Check Rules](directives.md#checkrule)), for example `8`.
-- `zone<N>`: Request [matchzone](matchzones.md), for example `URL`.
-- `var_name<N>`: Request variable name where the match has happen, for example `foo_bar[]`.
+- `zone<N>`: Request [matchzone](matchzones.md), for example `URL`; the rules matching only on a [condition](conditions.md) use the zone `VAR`.
+- `var_name<N>`: Request variable name where the match has happen, for example `foo_bar[]`; for the zone `VAR` this is the NGINX variable name (without `$`) used by the [condition](conditions.md).
 
 > ℹ️ Info
 >
@@ -53,7 +53,7 @@ Extended logs needs to be enabled by adding `set $naxsi_extensive_log 1;` or via
 - `id`: Matched rule identifier
 - `zone`: Request [matchzone](matchzones.md), for example `URL`.
 - `var_name`: Request variable name where the match has happen, for example `foo_bar[]`.
-- `content`: The matched content, for example `malicious` (can be truncated if too long).
+- `content`: The matched content, for example `malicious` (can be truncated if too long); for the zone `VAR` this is the value of the NGINX variable used by the [condition](conditions.md).
 
 
 *Action format logs* can be distinguished by *extended logs* the presence of `cscore` & `score` keywords; *Extended logs* are also the only ones having the `content` keyword.

@@ -13,6 +13,7 @@
 #define MZ_ARGS_K     "ARGS"
 #define MZ_NAME_K     "NAME"
 #define MZ_FILE_EXT_K "FILE_EXT"
+#define MZ_VAR_K      "VAR"
 
 /* custom match  zones */
 #define MZ_GET_VAR_T      "$ARGS_VAR:"

@@ -178,6 +178,72 @@ failed:
 #endif
 
 /*
+** evaluates a "if:" condition.
+** a variable is true when it is found, not empty and not "0"
+** (same semantic as the nginx "if ($variable)" directive).
+** returns 1 when the condition holds (or when there is no condition).
+** when value is not NULL, it is set to the variable value.
+*/
+int
+naxsi_condition_holds(ngx_http_request_t*         req,
+                      const naxsi_condition_t*    condition,
+                      ngx_http_variable_value_t** value)
+{
+  ngx_http_variable_value_t* v;
+  int                        truth;
+
+  if (!condition) {
+    return (1);
+  }
+  v     = ngx_http_get_indexed_variable(req, condition->index);
+  truth = v && !v->not_found && v->len > 0 && !(v->len == 1 && v->data[0] == '0');
+  if (value) {
+    *value = v;
+  }
+  NX_DEBUG(_debug_condition,
+           NGX_LOG_DEBUG_HTTP,
+           req->connection->log,
+           0,
+           "XX-condition %s$%V is %s",
+           condition->negated ? "!" : "",
+           &condition->name,
+           truth ? "true" : "false");
+  return condition->negated ? !truth : truth;
+}
+
+/*
+** applies the rules that match only on a condition ("if:" without pattern).
+*/
+static void
+ngx_http_naxsi_condition_rules_parse(ngx_array_t*            rules,
+                                     ngx_http_request_ctx_t* ctx,
+                                     ngx_http_request_t*     req)
+{
+  ngx_uint_t                 i;
+  ngx_http_rule_t*           r;
+  ngx_http_variable_value_t* v;
+  ngx_str_t                  value;
+
+  if (!rules) {
+    return;
+  }
+  r = rules->elts;
+  for (i = 0; i < rules->nelts && ((!ctx->block || ctx->learning) && !ctx->drop); i++) {
+    v = NULL;
+    if (!r[i].br || !r[i].br->condition || !naxsi_condition_holds(req, r[i].br->condition, &v)) {
+      continue;
+    }
+    value.len  = 0;
+    value.data = NULL;
+    if (v && !v->not_found) {
+      value.len  = v->len;
+      value.data = v->data;
+    }
+    ngx_http_apply_rulematch_v_n(&r[i], ctx, req, &r[i].br->condition->name, &value, VAR, 1, 0);
+  }
+}
+
+/*
 ** in : string to inspect, associated rule
 ** does : apply the rule on the string, return 1 if matched,
 **    0 else and -1 on error
@@ -769,6 +835,19 @@ ngx_http_naxsi_is_rule_whitelisted_rx(ngx_http_request_t*        req,
   return (0);
 }
 
+static int
+nx_is_rule_whitelisted_cf(ngx_http_request_t*        req,
+                          ngx_http_naxsi_loc_conf_t* cf,
+                          ngx_http_rule_t*           r,
+                          ngx_str_t*                 name,
+                          naxsi_match_zone_t         zone,
+                          ngx_int_t                  target_name,
+                          ngx_http_rule_t**          wl_rule);
+
+/*
+** checks the whitelists of the location and then the conditional
+** whitelists ("if:") whose condition holds.
+*/
 int
 ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                                      ngx_http_naxsi_loc_conf_t* cf,
@@ -777,6 +856,34 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
                                      naxsi_match_zone_t         zone,
                                      ngx_int_t                  target_name,
                                      ngx_http_rule_t**          wl_rule)
+{
+  ngx_uint_t            i;
+  naxsi_condition_wl_t* group;
+
+  if (nx_is_rule_whitelisted_cf(req, cf, r, name, zone, target_name, wl_rule)) {
+    return (1);
+  }
+  if (!cf->condition_wlr) {
+    return (0);
+  }
+  group = cf->condition_wlr->elts;
+  for (i = 0; i < cf->condition_wlr->nelts; i++) {
+    if (naxsi_condition_holds(req, group[i].condition, NULL) &&
+        nx_is_rule_whitelisted_cf(req, group[i].wl_cf, r, name, zone, target_name, wl_rule)) {
+      return (1);
+    }
+  }
+  return (0);
+}
+
+static int
+nx_is_rule_whitelisted_cf(ngx_http_request_t*        req,
+                          ngx_http_naxsi_loc_conf_t* cf,
+                          ngx_http_rule_t*           r,
+                          ngx_str_t*                 name,
+                          naxsi_match_zone_t         zone,
+                          ngx_int_t                  target_name,
+                          ngx_http_rule_t**          wl_rule)
 {
   ngx_int_t                  k            = 0;
   ngx_http_whitelist_rule_t* b            = NULL;
@@ -934,6 +1041,13 @@ ngx_http_naxsi_is_rule_whitelisted_n(ngx_http_request_t*        req,
         }
       }
     }
+  }
+  /*
+  ** conditions (VAR) are not bound to any matchzone, thus only the
+  ** whitelists without matchzone (disabled rules) can apply to them.
+  */
+  if (zone == VAR) {
+    return (0);
   }
   NX_DEBUG(_debug_whitelist_compat,
            NGX_LOG_DEBUG_HTTP,
@@ -1341,6 +1455,9 @@ ngx_http_apply_rulematch_v_n(ngx_http_rule_t*        r,
     case FILE_EXT:
       mr->file_ext = 1;
       break;
+    case VAR:
+      mr->var = 1;
+      break;
     default:
       break;
   };
@@ -1694,6 +1811,11 @@ ngx_http_basestr_ruleset_n(ngx_pool_t*             pool,
              0,
              "XX-RULE %d : START",
              r[i].rule_id);
+
+    /* the rule applies only when its condition ("if:") holds */
+    if (!naxsi_condition_holds(req, r[i].br->condition, NULL)) {
+      continue;
+    }
 
     /* does the rule have a custom location ? custom location means checking
      * only on a specific argument */
@@ -2922,6 +3044,9 @@ ngx_http_naxsi_data_parse(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r)
   }
   /* process rules only if request is not already blocked or if
      the learning mode is enabled */
+  /* rules matching only on a condition (if:$variable) */
+  ngx_http_naxsi_condition_rules_parse(main_cf->var_rules, ctx, r);
+  ngx_http_naxsi_condition_rules_parse(cf->var_rules, ctx, r);
   ngx_http_naxsi_headers_parse(main_cf, cf, ctx, r);
   /* check uri */
   ngx_http_naxsi_uri_parse(main_cf, cf, ctx, r);

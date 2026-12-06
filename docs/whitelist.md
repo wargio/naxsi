@@ -2,7 +2,7 @@
 
 A Naxsi whitelist is a matchzone which negates one or multiple rules via their ids.
 
-A whitelist is defined by `MainRule` or `BasicRule` directive like for rules, one or multiple **ids** (comma separated) and _optionally_ a **matchzone**.
+A whitelist is defined by `MainRule` or `BasicRule` directive like for rules, one or multiple **ids** (comma separated), _optionally_ a **matchzone** and _optionally_ a **condition**.
 
 Example of rule:
 
@@ -51,6 +51,23 @@ Matchzones defines where a whitelist should apply for each given **id**; these o
 > This parameter is **optional**; when not defined the rule is never applied.
 
 For more information and review its format, refer to the [Matchzones chapter](matchzones.md).
+
+## **Condition**
+
+A whitelist can be applied only when an NGINX variable is true (`"if:$<variable>"`) or false (`"if:!$<variable>"`), for example:
+
+```bash
+# whitelist the rules 1302 and 1303 in the 'content' argument, only for the office network
+BasicRule wl:1302,1303 "mz:$ARGS_VAR:content" "if:$office";
+```
+
+> ⚠️ Warning
+>
+> The variable must have its value already available when Naxsi inspects the request (beginning of the NGINX `rewrite` phase); for example a variable defined via `set` within a `location` block is **always empty** for Naxsi.
+
+The rules matching only on a condition (zone `VAR`) can be whitelisted only by whitelists **without** matchzone.
+
+For more information, refer to the [Conditions chapter](conditions.md).
 
 ## **Finding unused whitelists**
 

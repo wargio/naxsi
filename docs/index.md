@@ -47,6 +47,7 @@ Contrary to most Web Application Firewalls, Naxsi doesn't rely on a signature ba
 * **OWASP CRS Rules**: [Use the OWASP CRS rules converted for Naxsi.](crs.md)
 * **Whitelists**: [Whitelisting to resolve false positives in Naxsi.](whitelist.md)
 * **Matchzones**: [How zones can be used to filter rules or whitelists.](matchzones.md)
+* **Conditions**: [Apply rules or whitelists based on NGINX variables (`if:`).](conditions.md)
 * **Logs**: [Log format and their content.](logs.md)
 * **Packaging Naxsi**: [Build your own distro packages from sources.](packaging-naxsi.md)
 * **Integration with Naxsi**: [Integrate Naxsi logs with various external tools.](integration_with_naxsi.md)

@@ -71,6 +71,7 @@ extern ngx_module_t ngx_http_naxsi_module;
 #define _debug_whitelist_heavy    0
 #define _debug_whitelist_light    0
 #define _debug_whitelist_ignore   0
+#define _debug_condition          0
 #define _debug_libinj_sqli        0
 #define _debug_libinj_xss         0
 #define _debug_wl_debug_rx        0
@@ -142,8 +143,24 @@ typedef enum NAXSI_MATCH_ZONE
   RAW_BODY,
   FILE_EXT,
   ANY,
+  /* nginx variable checked by an "if:" rule without pattern */
+  VAR,
   UNKNOWN
 } naxsi_match_zone_t;
+
+/*
+** condition defined via "if:$variable" or "if:!$variable"
+** the condition holds when the variable is true (not empty and not "0"),
+** or when it is false if negated.
+*/
+typedef struct
+{
+  /* nginx variable index */
+  ngx_int_t index;
+  /* variable name, without the '$' */
+  ngx_str_t  name;
+  ngx_flag_t negated : 1;
+} naxsi_condition_t;
 
 /*
 ** struct used to store a specific match zone
@@ -231,6 +248,10 @@ typedef struct
   ngx_array_t* custom_locations;
   /* ~~~~~~~ specific flags ~~~~~~~~~ */
   ngx_flag_t negative : 1;
+  /* rule matches only on the condition (no rx/str/libinjection) */
+  ngx_flag_t condition_only : 1;
+  /* rule/whitelist applies only when the condition holds ("if:") */
+  naxsi_condition_t* condition;
 } ngx_http_basic_rule_t;
 
 /* define for RULE TYPE in rule_t */
@@ -307,6 +328,8 @@ typedef struct
   ngx_array_t* header_rules;
   ngx_array_t* generic_rules;
   ngx_array_t* raw_body_rules;
+  /* rules matching only on a condition ("if:" without pattern) */
+  ngx_array_t* var_rules;
 
   ngx_array_t* locations; /*ngx_http_naxsi_loc_conf_t*/
 
@@ -323,6 +346,8 @@ typedef struct
   ngx_array_t* raw_body_rules;
   ngx_array_t* header_rules;
   ngx_array_t* generic_rules;
+  /* rules matching only on a condition ("if:" without pattern) */
+  ngx_array_t* var_rules;
   ngx_array_t* check_rules;
   /* raw array of whitelisted rules */
   ngx_array_t* whitelist_rules;
@@ -345,6 +370,9 @@ typedef struct
   ngx_array_t* ignore_cidrs;
   /* rules that are globally disabled in one location */
   ngx_array_t* disabled_rules;
+  /* conditional whitelists ("if:"), grouped by condition
+     (naxsi_condition_wl_t) */
+  ngx_array_t* condition_wlr;
   /* counters for both processed requests and
      blocked requests, used in naxsi_fmt */
   size_t       request_processed;
@@ -376,6 +404,17 @@ typedef struct
 } ngx_http_naxsi_loc_conf_t;
 
 /*
+** conditional whitelists sharing the same condition: the whitelists are
+** stored in their own (partial) location configuration, which is
+** checked only when the condition holds.
+*/
+typedef struct
+{
+  naxsi_condition_t*         condition;
+  ngx_http_naxsi_loc_conf_t* wl_cf;
+} naxsi_condition_wl_t;
+
+/*
 ** used to store sets of matched rules during runtime
 */
 typedef struct
@@ -392,6 +431,8 @@ typedef struct
   ngx_flag_t file_ext : 1;
   /* matched within the 'NAME' */
   ngx_flag_t target_name : 1;
+  /* matched on a condition (nginx variable) */
+  ngx_flag_t var : 1;
 
   ngx_str_t*       name;
   ngx_http_rule_t* rule;
@@ -486,6 +527,7 @@ typedef struct ngx_http_nx_json_s
 #define LIBINJ_XSS_T "d:libinj_xss"
 #define LIBINJ_SQL_T "d:libinj_sql"
 #define NEGATIVE_T   "negative"
+#define CONDITION_T  "if:"
 
 /*
 ** name of hardcoded variables to
@@ -537,6 +579,11 @@ ngx_http_naxsi_create_hashtables_n(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* c
 
 void
 ngx_http_naxsi_data_parse(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r);
+
+int
+naxsi_condition_holds(ngx_http_request_t*         req,
+                      const naxsi_condition_t*    condition,
+                      ngx_http_variable_value_t** value);
 
 ngx_int_t
 ngx_http_output_forbidden_page(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r);
