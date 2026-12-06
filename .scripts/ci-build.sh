@@ -34,9 +34,15 @@ export NAXSI_SRC_PATH=$(realpath naxsi_src/)
 export NAXSI_TMP_PATH=$(realpath nginx-tmp/)
 export NGINX_TMP_PATH=$(realpath nginx-source/)
 
+CC_OPT='-g -O2 -Wextra -Wall -fstack-protector-strong -Wformat -Werror=format-security -fPIC -Wdate-time -D_FORTIFY_SOURCE=2'
+# GCC >= 15 flags NUL-less string initializers in older nginx sources (e.g. ngx_http_v2_filter_module.c)
+if echo 'int main(void){return 0;}' | ${CC:-cc} -x c -Werror -Wno-unterminated-string-initialization -o /dev/null - 2>/dev/null; then
+    CC_OPT="$CC_OPT -Wno-unterminated-string-initialization"
+fi
+
 if $NEW_BUILD ; then
     cd "$NGINX_TMP_PATH"
-    ./configure --with-cc-opt='-g -O2 -Wextra -Wall -fstack-protector-strong -Wformat -Werror=format-security -fPIC -Wdate-time -D_FORTIFY_SOURCE=2' \
+    ./configure --with-cc-opt="$CC_OPT" \
                 --with-ld-opt='-Wl,-z,relro -Wl,-z,now -fPIC' \
                 --with-select_module \
                 --conf-path="$NAXSI_TMP_PATH/naxsi_ut/nginx.conf" \
