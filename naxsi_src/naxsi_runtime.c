@@ -1961,22 +1961,271 @@ nx_content_type_parse(ngx_http_request_t* r, unsigned char** boundary, unsigned 
 {
   unsigned char* h;
   unsigned char* end;
+  unsigned char* b_end;
 
   h   = r->headers_in.content_type->value.data + strlen("multipart/form-data;");
   end = r->headers_in.content_type->value.data + r->headers_in.content_type->value.len;
   /* skip potential whitespace/tabs */
   while (h < end && *h && (*h == ' ' || *h == '\t'))
     h++;
-  if (strncmp((const char*)h, "boundary=", 9))
+  if (end - h < 9 || strncmp((const char*)h, "boundary=", 9))
     return (NGX_ERROR);
   h += 9;
-  *boundary_len = end - h;
+  if (h < end && *h == '"') {
+    /* RFC 2046: the boundary may be a quoted-string */
+    h++;
+    b_end = (unsigned char*)memchr(h, '"', end - h);
+    if (!b_end)
+      return (NGX_ERROR);
+  } else {
+    /* token: ends at the next parameter (if any) */
+    for (b_end = h; b_end < end && *b_end != ';' && *b_end != ' ' && *b_end != '\t'; b_end++)
+      ;
+  }
+  *boundary_len = b_end - h;
   *boundary     = h;
   /* RFC 1867/1341 says 70 char max,
      I arbitrarily set min to 3 (yes) */
   if (*boundary_len > 70 || *boundary_len < 3)
     return (NGX_ERROR);
   return (NGX_OK);
+}
+
+/*
+** Returns a pointer to the next "\r\n--<boundary>" found in
+** src[idx..len[, or NULL. Binary safe (file data can contain \0).
+*/
+static u_char*
+nx_multipart_next_boundary(u_char* src, u_int idx, u_int len, u_char* boundary, u_int boundary_len)
+{
+  u_int i;
+
+  if (len < boundary_len + 4) {
+    return NULL;
+  }
+  for (i = idx; i <= len - (boundary_len + 4); i++) {
+    if (src[i] == '\r' && src[i + 1] == '\n' && src[i + 2] == '-' && src[i + 3] == '-' &&
+        !ngx_memcmp(src + i + 4, boundary, boundary_len)) {
+      return src + i;
+    }
+  }
+  return NULL;
+}
+
+/*
+** Lenient lookup of a Content-Disposition parameter (quoted-string or
+** token value), used only on parts the strict parser rejected.
+** Looks for the n-th occurrence of key, starting from *pos, and updates
+** *pos so the caller can iterate over duplicated parameters.
+*/
+static int
+nx_cd_lenient_param(u_char**    pos,
+                    u_char*     line_end,
+                    const char* key,
+                    size_t      key_len,
+                    ngx_str_t*  value)
+{
+  u_char *p, *v;
+
+  for (p = *pos; p + key_len < line_end; p++) {
+    if (p != *pos && p[-1] != ';' && p[-1] != ' ' && p[-1] != '\t') {
+      continue;
+    }
+    if (ngx_strncasecmp(p, (u_char*)key, key_len)) {
+      continue;
+    }
+    v = p + key_len;
+    while (v < line_end && (*v == ' ' || *v == '\t'))
+      v++;
+    if (v >= line_end || *v != '=') {
+      continue;
+    }
+    v++;
+    while (v < line_end && (*v == ' ' || *v == '\t'))
+      v++;
+    if (v < line_end && *v == '"') {
+      value->data = ++v;
+      while (v < line_end && !(*v == '"' && v[-1] != '\\'))
+        v++;
+    } else {
+      value->data = v;
+      while (v < line_end && *v != ';' && *v != ' ' && *v != '\t' && *v != '\r' && *v != '\n')
+        v++;
+    }
+    value->len = v - value->data;
+    *pos       = v;
+    return 1;
+  }
+  *pos = line_end;
+  return 0;
+}
+
+static void
+nx_multipart_check_var(ngx_http_request_ctx_t*     ctx,
+                       ngx_http_request_t*         r,
+                       ngx_http_naxsi_loc_conf_t*  cf,
+                       ngx_http_naxsi_main_conf_t* main_cf,
+                       ngx_str_t*                  name,
+                       ngx_str_t*                  data,
+                       naxsi_match_zone_t          zone)
+{
+  if (naxsi_unescape(name) > 0) {
+    ngx_http_apply_rulematch_v_n(&nx_int__uncommon_hex_encoding, ctx, r, name, data, BODY, 1, 1);
+  }
+  if (naxsi_unescape(data) > 0) {
+    ngx_http_apply_rulematch_v_n(&nx_int__uncommon_hex_encoding, ctx, r, name, data, BODY, 1, 0);
+  }
+  if (cf->body_rules) {
+    ngx_http_basestr_ruleset_n(r->pool, name, data, cf->body_rules, r, ctx, zone);
+  }
+  if (main_cf->body_rules) {
+    ngx_http_basestr_ruleset_n(r->pool, name, data, main_cf->body_rules, r, ctx, zone);
+  }
+}
+
+/*
+** Fallback used when a single part (whose delimiter is valid) cannot be
+** parsed by the strict parser: name/filename are extracted leniently
+** from every Content-Disposition header of the part, filenames are
+** checked as FILE_EXT and the part content as BODY.
+** hdr points right after "--boundary\r\n", part_end to "\r\n--boundary".
+*/
+static void
+nx_multipart_inspect_part(ngx_http_request_ctx_t*     ctx,
+                          ngx_http_request_t*         r,
+                          ngx_http_naxsi_loc_conf_t*  cf,
+                          ngx_http_naxsi_main_conf_t* main_cf,
+                          u_char*                     hdr,
+                          u_char*                     part_end)
+{
+  u_char *   hdr_end, *line, *line_end, *pos;
+  u_char*    content;
+  size_t     content_len;
+  ngx_str_t  name, value, data;
+  ngx_uint_t nnames = 0;
+
+  NX_DEBUG(_debug_post_heavy,
+           NGX_LOG_DEBUG_HTTP,
+           r->connection->log,
+           0,
+           "[POST] malformed multipart part, inspecting %d bytes",
+           part_end - hdr);
+
+  /* end of the part headers */
+  for (hdr_end = hdr; hdr_end + 4 <= part_end; hdr_end++) {
+    if (!ngx_strncmp(hdr_end, "\r\n\r\n", 4)) {
+      break;
+    }
+  }
+  if (hdr_end + 4 > part_end) {
+    /* no headers / content separation */
+    hdr_end = part_end;
+    content = part_end;
+  } else {
+    content = hdr_end + 4;
+  }
+  content_len = part_end - content;
+
+  for (line = hdr; line < hdr_end; line = line_end + 1) {
+    line_end = (u_char*)memchr(line, '\n', hdr_end - line);
+    if (!line_end) {
+      line_end = hdr_end;
+    }
+    /* 20 = echo -n "content-disposition:" | wc -c */
+    if (line_end - line < 20 || ngx_strncasecmp(line, (u_char*)"content-disposition:", 20)) {
+      continue;
+    }
+    pos = line + 20;
+    while (nx_cd_lenient_param(&pos, line_end, "name", 4, &name)) {
+      /* the content is unescaped in place: work on a copy for each name */
+      data.len  = content_len;
+      data.data = ngx_pnalloc(r->pool, content_len + 1);
+      if (!data.data) {
+        naxsi_error_fatal(ctx, r, "failed alloc of %d", content_len + 1);
+        return;
+      }
+      ngx_memcpy(data.data, content, content_len);
+      nx_multipart_check_var(ctx, r, cf, main_cf, &name, &data, BODY);
+      nnames++;
+    }
+    pos = line + 20;
+    while (nx_cd_lenient_param(&pos, line_end, "filename", 8, &value)) {
+      name.data = (u_char*)"";
+      name.len  = 0;
+      nx_multipart_check_var(ctx, r, cf, main_cf, &name, &value, FILE_EXT);
+    }
+    /* RFC 5987 extended notation: filename*=charset'lang'value */
+    pos = line + 20;
+    while (nx_cd_lenient_param(&pos, line_end, "filename*", 9, &value)) {
+      u_char* q = (u_char*)memchr(value.data, '\'', value.len);
+      if (q) {
+        q = (u_char*)memchr(q + 1, '\'', value.data + value.len - (q + 1));
+      }
+      if (q) {
+        value.len -= (q + 1) - value.data;
+        value.data = q + 1;
+      }
+      name.data = (u_char*)"";
+      name.len  = 0;
+      nx_multipart_check_var(ctx, r, cf, main_cf, &name, &value, FILE_EXT);
+    }
+  }
+
+  if (!nnames) {
+    /* no usable name: check the content as an anonymous variable */
+    name.data = (u_char*)"";
+    name.len  = 0;
+    data.data = content;
+    data.len  = content_len;
+    nx_multipart_check_var(ctx, r, cf, main_cf, &name, &data, BODY);
+  }
+}
+
+/*
+** Fallback used when a multipart body cannot be parsed: the unparsed
+** data is checked against the BODY rules (with an empty var name) and
+** against the RAW_BODY rules.
+*/
+static void
+nx_multipart_inspect_unparsed(ngx_http_request_ctx_t*     ctx,
+                              ngx_http_request_t*         r,
+                              ngx_http_naxsi_loc_conf_t*  cf,
+                              ngx_http_naxsi_main_conf_t* main_cf,
+                              u_char*                     src,
+                              u_int                       len)
+{
+  ngx_str_t name = ngx_string("");
+  ngx_str_t data;
+  u_char*   raw;
+
+  NX_DEBUG(_debug_post_heavy,
+           NGX_LOG_DEBUG_HTTP,
+           r->connection->log,
+           0,
+           "[POST] malformed multipart, inspecting %d unparsed bytes",
+           len);
+
+  /* naxsi_unescape() works in place, keep a copy for the raw body rules */
+  raw = ngx_pnalloc(r->pool, len);
+  if (!raw) {
+    naxsi_error_fatal(ctx, r, "failed alloc of %d", len);
+    return;
+  }
+  ngx_memcpy(raw, src, len);
+
+  data.data = src;
+  data.len  = len;
+  if (naxsi_unescape(&data) > 0) {
+    ngx_http_apply_rulematch_v_n(&nx_int__uncommon_hex_encoding, ctx, r, &name, &data, BODY, 1, 0);
+  }
+  if (cf->body_rules) {
+    ngx_http_basestr_ruleset_n(r->pool, &name, &data, cf->body_rules, r, ctx, BODY);
+  }
+  if (main_cf->body_rules) {
+    ngx_http_basestr_ruleset_n(r->pool, &name, &data, main_cf->body_rules, r, ctx, BODY);
+  }
+
+  ngx_http_naxsi_rawbody_parse(ctx, r, raw, len);
 }
 
 void
@@ -1990,6 +2239,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
   u_char *                    filen_start, *filen_end;
   u_char *                    end, *line_end;
   u_int                       boundary_len, varn_len, varc_len, idx, nullbytes;
+  u_int                       part_start = 0;
   ngx_http_naxsi_loc_conf_t*  cf;
   ngx_http_naxsi_main_conf_t* main_cf;
 
@@ -2008,7 +2258,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
                boundary_len);
     }
     ngx_http_apply_rulematch_v_n(&nx_int__uncommon_post_boundary, ctx, r, NULL, NULL, BODY, 1, 0);
-    return;
+    goto inspect_unparsed;
   }
   NX_DEBUG(_debug_post_heavy,
            NGX_LOG_DEBUG_HTTP,
@@ -2020,7 +2270,9 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
 
   /* fetch every line starting with boundary */
   idx = 0;
+next_part:
   while (idx < len) {
+    part_start = idx;
 
     NX_DEBUG(_debug_post_heavy,
              NGX_LOG_DEBUG_HTTP,
@@ -2043,7 +2295,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
         /* bad closing boundary ?*/
         ngx_http_apply_rulematch_v_n(
           &nx_int__uncommon_post_boundary, ctx, r, NULL, NULL, BODY, 1, 0);
-        return;
+        goto inspect_unparsed;
       } else
         break;
     }
@@ -2058,7 +2310,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
         src[idx + boundary_len + 2] != '\r' || src[idx + boundary_len + 3] != '\n') {
       /* bad boundary */
       ngx_http_apply_rulematch_v_n(&nx_int__uncommon_post_boundary, ctx, r, NULL, NULL, BODY, 1, 0);
-      return;
+      goto inspect_unparsed;
     }
     idx += boundary_len + 4;
     /* we have two cases :
@@ -2079,7 +2331,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : unknown content-disposition");
       }
-      return;
+      goto malformed_part;
     }
     idx += 31;
     line_end = (u_char*)ngx_strchr(src + idx, '\n');
@@ -2088,14 +2340,17 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : malformed boundary line");
       }
-      return;
+      goto malformed_part;
     }
     /* Parse content-disposition, extract name / filename */
     varn_start = varn_end = filen_start = filen_end = NULL;
     if (nx_content_disposition_parse(
           src + idx, line_end, &varn_start, &varn_end, &filen_start, &filen_end, r) != NGX_OK) {
-      ngx_http_apply_rulematch_v_n(&nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0);
-      return;
+      if (ngx_http_apply_rulematch_v_n(
+            &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
+        naxsi_error_fatal(ctx, r, "POST data : malformed content-disposition");
+      }
+      goto malformed_part;
     }
     /* var name is mandatory */
     if (!varn_start || !varn_end || varn_end <= varn_start) {
@@ -2103,7 +2358,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : no 'name' in POST var");
       }
-      return;
+      goto malformed_part;
     }
     varn_len = varn_end - varn_start;
 
@@ -2116,7 +2371,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
               &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
           naxsi_error_fatal(ctx, r, "POST data : malformed filename (no content-type ?)");
         }
-        return;
+        goto malformed_part;
       }
     }
     /*
@@ -2129,7 +2384,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : malformed content-disposition line");
       }
-      return;
+      goto malformed_part;
     }
     idx += 2;
     /* seek the end of the data */
@@ -2151,7 +2406,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
               &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
           naxsi_error_fatal(ctx, r, "POST data : malformed content-disposition line");
         }
-        return;
+        goto malformed_part;
       }
       if (!ngx_strncmp(end + 4, boundary, boundary_len)) {
         break;
@@ -2162,7 +2417,7 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
     }
     if (!end) {
       naxsi_error_fatal(ctx, r, "POST data : malformed line");
-      return;
+      goto inspect_unparsed;
     }
     if (filen_start) {
       final_var.data  = (unsigned char*)varn_start;
@@ -2270,6 +2525,35 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
     if (!ngx_strncmp(end, "\r\n", 2))
       idx += 2;
   }
+  return;
+
+  /*
+  ** A malformed body was found. If the request is already going to be
+  ** blocked/dropped there is nothing left to do. Otherwise (the internal
+  ** rule is whitelisted, or learning mode) the unparsed data must not be
+  ** silently skipped, or a malformed part could be used to smuggle data
+  ** past the BODY/FILE_EXT checks: inspect it as an anonymous BODY
+  ** variable (and with the RAW_BODY rules).
+  */
+malformed_part:
+  /* the part delimiter was valid: inspect this part and resync on the next one */
+  if (ctx->drop || (ctx->block && !ctx->learning)) {
+    return;
+  }
+  end = nx_multipart_next_boundary(src, idx, len, boundary, boundary_len);
+  if (end) {
+    nx_multipart_inspect_part(ctx, r, cf, main_cf, src + part_start + boundary_len + 4, end);
+    /* skip \r\n, idx now points to --boundary */
+    idx = (end - src) + 2;
+    goto next_part;
+  }
+
+inspect_unparsed:
+  /* the multipart structure is lost: inspect everything left */
+  if (ctx->drop || (ctx->block && !ctx->learning) || part_start >= len) {
+    return;
+  }
+  nx_multipart_inspect_unparsed(ctx, r, cf, main_cf, src + part_start, len - part_start);
 }
 
 void
