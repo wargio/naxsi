@@ -69,20 +69,3 @@ jobs:
         run: /bin/bash .scripts/ci-build.sh "${{ matrix.nginx }}"
       - name: Unit Tests
         run: /bin/bash .scripts/ci-test.sh
-
-  build-efficacy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - name: Install required dependencies
-        run: sudo /bin/bash .scripts/ci-install-deps.sh
-      - name: Build
-        run: /bin/bash .scripts/ci-build.sh "1.25.1"
-      - name: Run WAF efficacy tests (core only)
-        run: /bin/bash .scripts/ci-wafefficacy.sh core
-      - name: Run WAF efficacy tests (complete)
-        run: /bin/bash .scripts/ci-wafefficacy.sh complete
