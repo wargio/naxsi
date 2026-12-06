@@ -44,6 +44,7 @@ Contrary to most Web Application Firewalls, Naxsi doesn't rely on a signature ba
 * **Directives**: [Explains all the directives that are available when the Naxsi module is enabled.](directives.md)
 * **Rules**: [Understand the different types of rules you can create in Naxsi.](rules.md)
 * **Internal Rules**: [The full list of internal rules that are hardcoded in Naxsi](internal_rules.md)
+* **OWASP CRS Rules**: [Use the OWASP CRS rules converted for Naxsi.](crs.md)
 * **Whitelists**: [Whitelisting to resolve false positives in Naxsi.](whitelist.md)
 * **Matchzones**: [How zones can be used to filter rules or whitelists.](matchzones.md)
 * **Logs**: [Log format and their content.](logs.md)
