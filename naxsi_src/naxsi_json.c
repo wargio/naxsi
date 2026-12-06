@@ -7,6 +7,7 @@
 #include <naxsi_macros.h>
 
 extern ngx_http_rule_t nx_int__invalid_json;
+extern ngx_http_rule_t nx_int__uncommon_hex_encoding;
 
 #define json_char(x) ((x)->src + (x)->off)
 
@@ -35,16 +36,156 @@ ngx_http_nx_json_seek(ngx_json_t* js, unsigned char seek)
 }
 
 /*
+** parses 4 hex digits of a \uXXXX escape.
+*/
+static ngx_int_t
+nx_json_hex4(const u_char* s, ngx_uint_t* cp)
+{
+  ngx_uint_t i, v = 0;
+  u_char     c;
+
+  for (i = 0; i < 4; i++) {
+    c = s[i];
+    v <<= 4;
+    if (c >= '0' && c <= '9') {
+      v |= (ngx_uint_t)(c - '0');
+    } else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f') {
+      v |= (ngx_uint_t)((c | 0x20) - 'a' + 10);
+    } else {
+      return (NGX_ERROR);
+    }
+  }
+  *cp = v;
+  return (NGX_OK);
+}
+
+/*
+** encodes a code point as UTF-8, returns the number of bytes written.
+** lone surrogates are encoded as 3 bytes (WTF-8), as most JSON
+** decoders accept them.
+*/
+static size_t
+nx_json_utf8(u_char* d, ngx_uint_t cp)
+{
+  if (cp < 0x80) {
+    d[0] = (u_char)cp;
+    return (1);
+  }
+  if (cp < 0x800) {
+    d[0] = (u_char)(0xC0 | (cp >> 6));
+    d[1] = (u_char)(0x80 | (cp & 0x3F));
+    return (2);
+  }
+  if (cp < 0x10000) {
+    d[0] = (u_char)(0xE0 | (cp >> 12));
+    d[1] = (u_char)(0x80 | ((cp >> 6) & 0x3F));
+    d[2] = (u_char)(0x80 | (cp & 0x3F));
+    return (3);
+  }
+  d[0] = (u_char)(0xF0 | (cp >> 18));
+  d[1] = (u_char)(0x80 | ((cp >> 12) & 0x3F));
+  d[2] = (u_char)(0x80 | ((cp >> 6) & 0x3F));
+  d[3] = (u_char)(0x80 | (cp & 0x3F));
+  return (4);
+}
+
+/*
+** decodes the JSON escape sequences of a quoted string into a new
+** buffer, so that rules are matched against what the backend will see
+** (ie "\u003c" is '<'). The decoded string is never longer than the
+** encoded one. Null bytes are replaced with '0' and counted, like
+** naxsi_unescape() does.
+*/
+static ngx_int_t
+nx_json_unescape(ngx_json_t* js, ngx_str_t* str, ngx_uint_t* nullbytes)
+{
+  u_char *   s, *end, *d, *out;
+  ngx_uint_t cp, lo;
+
+  out = ngx_pnalloc(js->r->pool, str->len + 1);
+  if (!out) {
+    return (NGX_ERROR);
+  }
+
+  s   = str->data;
+  end = str->data + str->len;
+  d   = out;
+
+  while (s < end) {
+    if (*s != '\\') {
+      *d++ = *s++;
+      continue;
+    }
+    if (s + 1 >= end) {
+      return (NGX_ERROR);
+    }
+    s++;
+    switch (*s) {
+      case '"':
+      case '\\':
+      case '/':
+        *d++ = *s;
+        break;
+      case 'b':
+        *d++ = '\b';
+        break;
+      case 'f':
+        *d++ = '\f';
+        break;
+      case 'n':
+        *d++ = '\n';
+        break;
+      case 'r':
+        *d++ = '\r';
+        break;
+      case 't':
+        *d++ = '\t';
+        break;
+      case 'u':
+        if (end - s < 5 || nx_json_hex4(s + 1, &cp) != NGX_OK) {
+          return (NGX_ERROR);
+        }
+        s += 4;
+        /* high surrogate followed by a low surrogate */
+        if (cp >= 0xD800 && cp <= 0xDBFF && end - s >= 7 && s[1] == '\\' && s[2] == 'u' &&
+            nx_json_hex4(s + 3, &lo) == NGX_OK && lo >= 0xDC00 && lo <= 0xDFFF) {
+          cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+          s += 6;
+        }
+        if (cp == 0) {
+          (*nullbytes)++;
+          *d++ = '0';
+        } else {
+          d += nx_json_utf8(d, cp);
+        }
+        break;
+      default:
+        /* invalid escape sequence */
+        return (NGX_ERROR);
+    }
+    s++;
+  }
+  *d        = 0;
+  str->data = out;
+  str->len  = d - out;
+  return (NGX_OK);
+}
+
+/*
 ** extract a quoted strings,
 ** JSON spec only supports double-quoted strings,
 ** so do we.
+** escape sequences are decoded, nullbytes is set to the number
+** of decoded null bytes (\u0000).
 */
 ngx_int_t
-ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve)
+ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve, ngx_uint_t* nullbytes)
 {
-  u_char *vn_start, *vn_end;
+  u_char *  vn_start, *vn_end;
+  ngx_int_t escaped = 0;
 
   vn_start = vn_end = NULL;
+  *nullbytes        = 0;
 
   return_value_if(*json_char(js) != '"', NGX_ERROR);
   js->off++;
@@ -53,9 +194,11 @@ ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve)
   while (js->off < js->len) {
     /* skip next character if backslashed */
     if (*json_char(js) == '\\') {
+      escaped = 1;
       js->off += 2;
-      if (js->off >= js->len)
+      if (js->off >= js->len) {
         return (NGX_ERROR);
+      }
       continue;
     }
     if (*json_char(js) == '"') {
@@ -73,6 +216,9 @@ ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve)
   }
   ve->data = vn_start;
   ve->len  = vn_end - vn_start;
+  if (escaped) {
+    return (nx_json_unescape(js, ve, nullbytes));
+  }
   return (NGX_OK);
 }
 
@@ -113,16 +259,21 @@ ngx_http_nx_json_array(ngx_json_t* js)
 ngx_int_t
 ngx_http_nx_json_val(ngx_json_t* js)
 {
-  ngx_str_t val;
-  ngx_str_t empty = ngx_string("");
+  ngx_str_t  val;
+  ngx_str_t  empty     = ngx_string("");
+  ngx_uint_t nullbytes = 0;
 
   val.data = NULL;
   val.len  = 0;
 
   ngx_http_nx_json_forward(js);
   if (js->c == '"') {
-    if (ngx_http_nx_json_quoted(js, &val) != NGX_OK) {
+    if (ngx_http_nx_json_quoted(js, &val, &nullbytes) != NGX_OK) {
       return (NGX_ERROR);
+    }
+    if (nullbytes > 0) {
+      ngx_http_apply_rulematch_v_n(
+        &nx_int__uncommon_hex_encoding, js->ctx, js->r, &js->ckey, &val, BODY, 1, 0);
     }
     /* parse extracted values. */
     if (js->loc_cf->body_rules) {
@@ -244,6 +395,8 @@ ngx_http_nx_json_val(ngx_json_t* js)
 ngx_int_t
 ngx_http_nx_json_obj(ngx_json_t* js)
 {
+  ngx_uint_t nullbytes = 0;
+
   ngx_http_nx_json_forward(js);
   if (js->c != '{' || js->depth > JSON_MAX_DEPTH)
     return (NGX_ERROR);
@@ -255,8 +408,12 @@ ngx_http_nx_json_obj(ngx_json_t* js)
     return (NGX_OK);
   }
   do {
-    if (ngx_http_nx_json_quoted(js, &(js->ckey)) != NGX_OK) {
+    if (ngx_http_nx_json_quoted(js, &(js->ckey), &nullbytes) != NGX_OK) {
       return (NGX_ERROR);
+    }
+    if (nullbytes > 0) {
+      ngx_http_apply_rulematch_v_n(
+        &nx_int__uncommon_hex_encoding, js->ctx, js->r, &js->ckey, NULL, BODY, 1, 1);
     }
     if (ngx_http_nx_json_seek(js, ':') != NGX_OK) {
       return (NGX_ERROR);

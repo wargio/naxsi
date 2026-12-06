@@ -555,7 +555,7 @@ ngx_http_nx_json_forward(ngx_json_t* js);
 ngx_int_t
 ngx_http_nx_json_seek(ngx_json_t* js, unsigned char seek);
 ngx_int_t
-ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve);
+ngx_http_nx_json_quoted(ngx_json_t* js, ngx_str_t* ve, ngx_uint_t* nullbytes);
 ngx_int_t
 ngx_http_nx_json_array(ngx_json_t* js);
 ngx_int_t
