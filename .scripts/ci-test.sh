@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2022 wargio <deroad@libero.it>
+# SPDX-FileCopyrightText: 2022 Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 # SPDX-License-Identifier: LGPL-3.0-only
 
 RUN_TEST="$1"
