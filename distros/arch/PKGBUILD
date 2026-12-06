@@ -1,7 +1,7 @@
 # Maintainer: Giovanni Dante Grazioli <deroad@kumo.xn--q9jyb4c>
 
 pkgname=nginx-mod-naxsi-git
-pkgver=1.8
+pkgver=1.9
 pkgrel=1
 epoch=1
 _modname=naxsi
