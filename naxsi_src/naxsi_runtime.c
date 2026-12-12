@@ -1367,7 +1367,16 @@ ngx_http_output_forbidden_page(ngx_http_request_ctx_t* ctx, ngx_http_request_t* 
     return (NGX_DECLINED);
   } else {
     ngx_http_internal_redirect(r, cf->denied_url, &empty);
-    return (NGX_HTTP_OK);
+    /*
+    ** ngx_http_internal_redirect() took a reference on the request
+    ** (r->main->count++). From an access phase handler it must be
+    ** released with NGX_DONE, as ngx_http_try_files_module does;
+    ** returning NGX_HTTP_OK left it held, so the request and its client
+    ** connection were never freed (CLOSE_WAIT/CLOSED sockets piling up
+    ** in the workers until the next restart).
+    */
+    ngx_http_finalize_request(r, NGX_DONE);
+    return (NGX_DONE);
   }
 }
 
