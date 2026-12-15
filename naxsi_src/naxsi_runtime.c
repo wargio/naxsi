@@ -1367,7 +1367,17 @@ ngx_http_output_forbidden_page(ngx_http_request_ctx_t* ctx, ngx_http_request_t* 
     return (NGX_DECLINED);
   } else {
     ngx_http_internal_redirect(r, cf->denied_url, &empty);
-    return (NGX_HTTP_OK);
+    /*
+    ** ngx_http_internal_redirect() takes a reference on the main request
+    ** (r->main->count++), even when it fails on a redirection cycle.
+    ** naxsi runs as a rewrite phase handler, where the phase checker does
+    ** not release it: drop it here and return NGX_DONE, as the try_files
+    ** phase does. Returning NGX_HTTP_OK kept the reference, so every
+    ** blocked request and its client connection stayed allocated until
+    ** the worker exited.
+    */
+    ngx_http_finalize_request(r, NGX_DONE);
+    return (NGX_DONE);
   }
 }
 
