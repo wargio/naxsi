@@ -3069,6 +3069,40 @@ ngx_http_naxsi_headers_parse(ngx_http_naxsi_main_conf_t* main_cf,
 }
 
 /*
+** The body of PATCH/POST/PUT requests is always parsed. For the other
+** methods (DELETE, GET, OPTIONS...) the body was never read, but many
+** backends read it anyway (JSON APIs, frameworks merging the body into the
+** request input), so a payload sent in the body of a DELETE was never
+** checked. Such a body is now parsed too when it is of a type naxsi
+** understands (url-encoded, multipart, JSON): bodies of other types (ie.
+** WebDAV XML) keep being ignored for these methods, so that they do not
+** hit internal rule 11.
+*/
+int
+naxsi_request_has_body_to_parse(ngx_http_request_t* r)
+{
+  u_char* ct;
+  size_t  len;
+
+  if (r->method == NGX_HTTP_PATCH || r->method == NGX_HTTP_POST || r->method == NGX_HTTP_PUT) {
+    return (1);
+  }
+  if (r->headers_in.content_length_n <= 0 && !r->headers_in.chunked) {
+    return (0);
+  }
+  if (!r->headers_in.content_type) {
+    return (0);
+  }
+  ct  = r->headers_in.content_type->value.data;
+  len = r->headers_in.content_type->value.len;
+#define nx_ct_is(s) (len >= sizeof(s) - 1 && !ngx_strncasecmp(ct, (u_char*)s, sizeof(s) - 1))
+  return nx_ct_is("application/x-www-form-urlencoded") || nx_ct_is("multipart/form-data") ||
+         nx_ct_is("application/json") || nx_ct_is("application/vnd.api+json") ||
+         nx_ct_is("application/reports+json") || nx_ct_is("application/csp-report");
+#undef nx_ct_is
+}
+
+/*
 ** does : this is a 'main' function, all the stuff goes from here.
 **    to make it short, it does the following :
 ** - if we got header rules, apply header_rules on each.
@@ -3099,11 +3133,13 @@ ngx_http_naxsi_data_parse(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r)
   /* check args */
   ngx_http_naxsi_args_parse(main_cf, cf, ctx, r);
   /* check method */
-  if ((r->method == NGX_HTTP_PATCH || r->method == NGX_HTTP_POST || r->method == NGX_HTTP_PUT) &&
+  if (naxsi_request_has_body_to_parse(r) &&
       /* presence of body rules (PATCH/POST/PUT rules) */
       (cf->body_rules || main_cf->body_rules) &&
       /* and the presence of data to parse */
-      r->request_body && ((!ctx->block || ctx->learning) && !ctx->drop))
+      r->request_body && ((!ctx->block || ctx->learning) && !ctx->drop) &&
+      /* an empty body is only flagged (rule 16) for PATCH/POST/PUT */
+      (r->request_body->bufs || (r->method & (NGX_HTTP_PATCH | NGX_HTTP_POST | NGX_HTTP_PUT))))
     ngx_http_naxsi_body_parse(ctx, r, cf, main_cf);
 
   ngx_http_naxsi_update_current_ctx_status(ctx, cf, r);

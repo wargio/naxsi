@@ -1666,8 +1666,7 @@ ngx_http_naxsi_access_handler(ngx_http_request_t* r)
     if (!ctx->enabled)
       return (NGX_DECLINED);
 
-    if ((r->method == NGX_HTTP_PATCH || r->method == NGX_HTTP_POST || r->method == NGX_HTTP_PUT) &&
-        !ctx->ready) {
+    if (naxsi_request_has_body_to_parse(r) && !ctx->ready) {
       NX_DEBUG(_debug_mechanics,
                NGX_LOG_DEBUG_HTTP,
                r->connection->log,

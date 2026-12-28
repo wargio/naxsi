@@ -579,6 +579,8 @@ ngx_http_naxsi_create_hashtables_n(ngx_http_naxsi_loc_conf_t* dlc, ngx_conf_t* c
 
 void
 ngx_http_naxsi_data_parse(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r);
+int
+naxsi_request_has_body_to_parse(ngx_http_request_t* r);
 
 int
 naxsi_condition_holds(ngx_http_request_t*         req,
