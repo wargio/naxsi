@@ -2441,11 +2441,11 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
                                u_int                   len)
 {
   ngx_str_t                   final_var, final_data;
-  u_char *                    boundary, *varn_start, *varn_end;
+  u_char *                    boundary = NULL, *varn_start, *varn_end;
   u_char *                    filen_start, *filen_end;
   u_char *                    end, *line_end;
-  u_int                       boundary_len, varn_len, varc_len, idx, nullbytes;
-  u_int                       part_start = 0;
+  u_int                       boundary_len = 0, varn_len, varc_len, idx, nullbytes;
+  u_int                       part_start   = 0;
   ngx_http_naxsi_loc_conf_t*  cf;
   ngx_http_naxsi_main_conf_t* main_cf;
 
@@ -2568,24 +2568,32 @@ next_part:
     }
     varn_len = varn_end - varn_start;
 
-    /* If there is a filename, it is followed by a "content-type" line, skip it
-     */
-    if (filen_start && filen_end) {
-      line_end = (u_char*)ngx_strchr(line_end + 1, '\n');
-      if (!line_end) {
-        if (ngx_http_apply_rulematch_v_n(
-              &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
-          naxsi_error_fatal(ctx, r, "POST data : malformed filename (no content-type ?)");
-        }
-        goto malformed_part;
-      }
-    }
     /*
     ** now idx point to the end of the
     ** content-disposition: form-data; filename="" name=""
     */
     idx += (u_char*)line_end - (src + idx) + 1;
-    if (src[idx] != '\r' || src[idx + 1] != '\n') {
+    /*
+    ** skip the other headers of the part (Content-Type of a file, but also
+    ** of a plain variable, Content-Transfer-Encoding...) up to the empty
+    ** line (issue #178). A line that is not a header, or a second
+    ** Content-Disposition, makes the part malformed.
+    */
+    while (idx + 1 < len && !(src[idx] == '\r' && src[idx + 1] == '\n')) {
+      line_end = (u_char*)memchr(src + idx, '\n', len - idx);
+      if (!line_end || line_end == src + idx || *(line_end - 1) != '\r' ||
+          !memchr(src + idx, ':', line_end - (src + idx)) ||
+          (line_end - (src + idx) >= 20 &&
+           !ngx_strncasecmp(src + idx, (u_char*)"content-disposition:", 20))) {
+        if (ngx_http_apply_rulematch_v_n(
+              &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
+          naxsi_error_fatal(ctx, r, "POST data : malformed part header");
+        }
+        goto malformed_part;
+      }
+      idx = (line_end - src) + 1;
+    }
+    if (idx + 1 >= len || src[idx] != '\r' || src[idx + 1] != '\n') {
       if (ngx_http_apply_rulematch_v_n(
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : malformed content-disposition line");
