@@ -297,7 +297,9 @@ ngx_http_process_basic_rule_buffer(ngx_str_t* str, ngx_http_rule_t* rl, ngx_int_
 #endif
     {
       *nb_match += match;
-      tmp_idx = captures[1];
+      /* an empty match (ie. "rx:a*") would be found again at the same
+         offset forever: move on by one byte */
+      tmp_idx = captures[1] > tmp_idx ? captures[1] : tmp_idx + 1;
     }
     if (*nb_match > 0) {
       if (rl->br->negative)
