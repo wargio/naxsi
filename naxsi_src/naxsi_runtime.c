@@ -624,7 +624,13 @@ ngx_http_naxsi_pcre_wrapper(ngx_regex_compile_t* rx, unsigned char* str, unsigne
 static int
 ngx_http_rule_match_zone_rx(ngx_http_rule_t* p, naxsi_match_zone_t zone)
 {
-  if (p->br->zone != ANY) {
+  /*
+  ** a regex whitelist applies to its own zone only: before 7426314 the
+  ** check was "br->zone != zone && br->zone != ANY -> skip", the inverted
+  ** test made every whitelist with a zone (ie. "$URL_X:^/foo|BODY") apply
+  ** to all the zones (ARGS, HEADERS, URL...) of the matching requests.
+  */
+  if (p->br->zone == ANY) {
     return (1);
   } else if (zone == FILE_EXT && p->br->file_ext) {
     // mz:$URL_X|FILE_EXT is defined as br->zone = BODY,
