@@ -2688,6 +2688,28 @@ next_part:
                  "[POST] No main body rules");
       }
 
+      /*
+      ** an empty filename does not make a file for every backend: Go
+      ** (mime/multipart) or ASP.NET read such a part as a plain variable,
+      ** so its content is checked as one too.
+      */
+      if (filen_end == filen_start && end > src + idx) {
+        final_data.data = src + idx;
+        final_data.len  = (u_char*)end - (src + idx);
+        if (naxsi_unescape(&final_data) > 0) {
+          ngx_http_apply_rulematch_v_n(
+            &nx_int__uncommon_hex_encoding, ctx, r, &final_var, &final_data, BODY, 1, 0);
+        }
+        if (cf->body_rules) {
+          ngx_http_basestr_ruleset_n(
+            r->pool, &final_var, &final_data, cf->body_rules, r, ctx, BODY);
+        }
+        if (main_cf->body_rules) {
+          ngx_http_basestr_ruleset_n(
+            r->pool, &final_var, &final_data, main_cf->body_rules, r, ctx, BODY);
+        }
+      }
+
       idx += (u_char*)end - (src + idx);
     } else if (varn_start) {
       varc_len        = (u_char*)end - (src + idx);
