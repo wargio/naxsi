@@ -259,7 +259,7 @@ ngx_http_nx_json_array(ngx_json_t* js)
 ngx_int_t
 ngx_http_nx_json_val(ngx_json_t* js)
 {
-  ngx_str_t  val;
+  ngx_str_t  val, ckey;
   ngx_str_t  empty     = ngx_string("");
   ngx_uint_t nullbytes = 0;
 
@@ -353,11 +353,19 @@ ngx_http_nx_json_val(ngx_json_t* js)
   }
 
   if (js->c == '[') {
+    /*
+    ** the values of the array belong to the current key: keep it, the
+    ** objects in the array would otherwise leave their last key behind,
+    ** and the next values would be checked (and whitelisted) as such,
+    ** ie. {"a":[{"wl_name":""},"<payload>"]} checked as wl_name.
+    */
+    ckey = js->ckey;
     js->depth++;
     if (ngx_http_nx_json_array(js) != NGX_OK) {
       return (NGX_ERROR);
     }
     js->depth--;
+    js->ckey = ckey;
     return (NGX_OK);
   }
   if (js->c == '{') {
@@ -382,11 +390,13 @@ ngx_http_nx_json_val(ngx_json_t* js)
              "sub-struct-JSON '%V' : {...}",
              &(js->ckey));
 
+    ckey = js->ckey;
     js->depth++;
     if (ngx_http_nx_json_obj(js) != NGX_OK) {
       return (NGX_ERROR);
     }
     js->depth--;
+    js->ckey = ckey;
     return (NGX_OK);
   }
   return (NGX_ERROR);
