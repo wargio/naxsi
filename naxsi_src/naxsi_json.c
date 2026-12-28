@@ -9,6 +9,12 @@
 extern ngx_http_rule_t nx_int__invalid_json;
 extern ngx_http_rule_t nx_int__uncommon_hex_encoding;
 
+void
+ngx_http_naxsi_rawbody_parse(ngx_http_request_ctx_t* ctx,
+                             ngx_http_request_t*     r,
+                             u_char*                 src,
+                             u_int                   len);
+
 #define json_char(x) ((x)->src + (x)->off)
 
 ngx_int_t
@@ -451,6 +457,114 @@ ngx_http_nx_json_obj(ngx_json_t* js)
 }
 
 /*
+** Fallback used when the body is not valid JSON and the request is not
+** already blocked (ie. internal rule 15 is whitelisted, or learning mode):
+** what the parser did not reach must not be silently skipped, as a
+** lenient backend parser (NaN in Python, comments or single quotes in
+** Json.NET, trailing data with a Go json.Decoder...) may still read it.
+** Every string of the body (double or single quoted, valid escapes
+** decoded) is checked as an anonymous BODY variable: keys are not trusted
+** to name the values here, so name based whitelists do not apply. The raw
+** body is then checked against the RAW_BODY rules.
+*/
+static void
+nx_json_inspect_unparsed(ngx_json_t* js)
+{
+  u_char *   s, *end, *d, *out, quote;
+  ngx_uint_t cp, lo, nullbytes;
+  ngx_str_t  name = ngx_string("");
+  ngx_str_t  data;
+
+  out = ngx_pnalloc(js->r->pool, js->len + 1);
+  if (!out) {
+    return;
+  }
+  s   = js->src;
+  end = js->src + js->len;
+  while (s < end && ((!js->ctx->block || js->ctx->learning) && !js->ctx->drop)) {
+    if (*s != '"' && *s != '\'') {
+      s++;
+      continue;
+    }
+    quote     = *s++;
+    d         = out;
+    nullbytes = 0;
+    while (s < end && *s != quote) {
+      if (*s != '\\' || s + 1 >= end) {
+        *d++ = *s++;
+        continue;
+      }
+      s++;
+      switch (*s) {
+        case 'b':
+          *d++ = '\b';
+          break;
+        case 'f':
+          *d++ = '\f';
+          break;
+        case 'n':
+          *d++ = '\n';
+          break;
+        case 'r':
+          *d++ = '\r';
+          break;
+        case 't':
+          *d++ = '\t';
+          break;
+        case 'u':
+          if (end - s < 5 || nx_json_hex4(s + 1, &cp) != NGX_OK) {
+            *d++ = '\\';
+            *d++ = *s;
+            break;
+          }
+          s += 4;
+          if (cp >= 0xD800 && cp <= 0xDBFF && end - s >= 7 && s[1] == '\\' && s[2] == 'u' &&
+              nx_json_hex4(s + 3, &lo) == NGX_OK && lo >= 0xDC00 && lo <= 0xDFFF) {
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+            s += 6;
+          }
+          if (cp == 0) {
+            nullbytes++;
+            *d++ = '0';
+          } else {
+            d += nx_json_utf8(d, cp);
+          }
+          break;
+        default:
+          /* \" \' \\ \/ and the invalid escapes: keep the character */
+          *d++ = *s;
+          break;
+      }
+      s++;
+    }
+    /* skip the closing quote */
+    s++;
+    *d        = 0;
+    data.data = out;
+    data.len  = d - out;
+    if (!data.len) {
+      continue;
+    }
+    if (nullbytes > 0) {
+      ngx_http_apply_rulematch_v_n(
+        &nx_int__uncommon_hex_encoding, js->ctx, js->r, &name, &data, BODY, 1, 0);
+    }
+    if (js->loc_cf->body_rules) {
+      ngx_http_basestr_ruleset_n(
+        js->r->pool, &name, &data, js->loc_cf->body_rules, js->r, js->ctx, BODY);
+    }
+    if (js->main_cf->body_rules) {
+      ngx_http_basestr_ruleset_n(
+        js->r->pool, &name, &data, js->main_cf->body_rules, js->r, js->ctx, BODY);
+    }
+  }
+  /* works in place on the body (a copy made by the caller) */
+  if ((!js->ctx->block || js->ctx->learning) && !js->ctx->drop) {
+    ngx_http_naxsi_rawbody_parse(js->ctx, js->r, js->src, js->len);
+  }
+}
+
+/*
 ** Parse a JSON request
 */
 void
@@ -460,6 +574,7 @@ ngx_http_naxsi_json_parse(ngx_http_request_ctx_t* ctx,
                           u_int                   len)
 {
   ngx_json_t* js;
+  ngx_int_t   invalid = 0;
 
   js = ngx_pcalloc(r->pool, sizeof(ngx_json_t));
   if (!js)
@@ -472,16 +587,22 @@ ngx_http_naxsi_json_parse(ngx_http_request_ctx_t* ctx,
   js->main_cf            = ngx_http_get_module_main_conf(r, ngx_http_naxsi_module);
 
   if (ngx_http_nx_json_val(js) != NGX_OK) {
-    ngx_http_apply_rulematch_v_n(&nx_int__invalid_json, ctx, r, NULL, NULL, BODY, 1, 0);
     NX_DEBUG(_debug_json,
              NGX_LOG_DEBUG_HTTP,
              js->r->connection->log,
              0,
              "nx_json_val returned error, apply invalid_json.");
+    invalid = 1;
+  } else {
+    /* trailing data after the JSON value */
+    ngx_http_nx_json_forward(js);
+    invalid = js->off != js->len;
   }
-  ngx_http_nx_json_forward(js);
-  if (js->off != js->len) {
+  if (invalid) {
     ngx_http_apply_rulematch_v_n(&nx_int__invalid_json, ctx, r, NULL, NULL, BODY, 1, 0);
+    if ((!ctx->block || ctx->learning) && !ctx->drop) {
+      nx_json_inspect_unparsed(js);
+    }
   }
   return;
 }
