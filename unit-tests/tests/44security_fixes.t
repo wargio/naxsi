@@ -69,7 +69,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/x-www-form-urlencoded
 --- request eval
-"POST /foobar\na=1 union select b from c"
+"POST /foobar\r\na=1 union select b from c"
 --- error_code: 200
 
 === SEC 2: $BODY_VAR_X whitelist does not apply to an argument
@@ -131,7 +131,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/x-www-form-urlencoded
 --- request eval
-"POST /foobar\ncontent=<b>"
+"POST /foobar\r\ncontent=<b>"
 --- error_code: 200
 
 === SEC 4: rx whitelist with URL zone does not apply to ARGS
@@ -193,7 +193,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"title\":[{\"content\":\"\"},\"<script>alert(1)</script>\"]}"
+"POST /foobar\r\n{\"title\":[{\"content\":\"\"},\"<script>alert(1)</script>\"]}"
 --- error_code: 412
 
 === SEC 6: JSON nested objects, benign
@@ -225,7 +225,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"content\":\"<b>x</b>\",\"list\":[{\"a\":1},{\"b\":\"two\"}],\"o\":{\"p\":{\"q\":3}}}"
+"POST /foobar\r\n{\"content\":\"<b>x</b>\",\"list\":[{\"a\":1},{\"b\":\"two\"}],\"o\":{\"p\":{\"q\":3}}}"
 --- error_code: 200
 
 === SEC 7: JSON whitelisted key still applies inside its own array
@@ -257,7 +257,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"content\":[\"<b>x</b>\",{\"z\":1},\"<i>y</i>\"]}"
+"POST /foobar\r\n{\"content\":[\"<b>x</b>\",{\"z\":1},\"<i>y</i>\"]}"
 --- error_code: 200
 
 === SEC 8: invalid JSON (NaN), wl:15, payload after the error
@@ -289,7 +289,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":NaN,\"q\":\"<script>alert(1)</script>\"}"
+"POST /foobar\r\n{\"a\":NaN,\"q\":\"<script>alert(1)</script>\"}"
 --- error_code: 412
 
 === SEC 9: invalid JSON, wl:15, escaped payload after the error
@@ -321,7 +321,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":NaN,\"q\":\"\\u003cscript\\u003ealert`1`\\u003c/script\\u003e\"}"
+"POST /foobar\r\n{\"a\":NaN,\"q\":\"\\u003cscript\\u003ealert`1`\\u003c/script\\u003e\"}"
 --- error_code: 412
 
 === SEC 10: trailing data after JSON, wl:15
@@ -353,7 +353,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":1} {\"q\":\"<script>alert(1)</script>\"}"
+"POST /foobar\r\n{\"a\":1} {\"q\":\"<script>alert(1)</script>\"}"
 --- error_code: 412
 
 === SEC 11: invalid JSON, wl:15, benign
@@ -385,7 +385,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":NaN,\"q\":\"hello\"}"
+"POST /foobar\r\n{\"a\":NaN,\"q\":\"hello\"}"
 --- error_code: 200
 
 === SEC 12: invalid JSON, wl:15, single quoted payload
@@ -417,7 +417,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{'q':'<script>alert(1)</script>'}"
+"POST /foobar\r\n{'q':'<script>alert(1)</script>'}"
 --- error_code: 412
 
 === SEC 13: invalid JSON, wl:15, payload after a comment
@@ -449,7 +449,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":/*x*/\"<script>alert(1)</script>\"}"
+"POST /foobar\r\n{\"a\":/*x*/\"<script>alert(1)</script>\"}"
 --- error_code: 412
 
 === SEC 14: invalid JSON, wl:15, comment does not rename the value
@@ -482,7 +482,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"evil\":/*\"content\":*/\"<script>alert(1)</script>\"}"
+"POST /foobar\r\n{\"evil\":/*\"content\":*/\"<script>alert(1)</script>\"}"
 --- error_code: 412
 
 === SEC 15: empty JSON body, wl:15
@@ -514,7 +514,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n"
+"POST /foobar\r\n"
 --- error_code: 200
 
 === SEC 16: invalid JSON, not whitelisted
@@ -545,7 +545,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: application/json
 --- request eval
-"POST /foobar\n{\"a\":NaN}"
+"POST /foobar\r\n{\"a\":NaN}"
 --- error_code: 412
 
 === SEC 17: multipart: Content-Type header on a plain variable (#178)
@@ -576,7 +576,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: multipart/form-data; boundary=XyZ
 --- request eval
-"POST /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"action\"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nverify\r\n--XyZ\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n--XyZ--\r\n"
+"POST /foobar\r\n--XyZ\r\nContent-Disposition: form-data; name=\"action\"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nverify\r\n--XyZ\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n--XyZ--\r\n"
 --- error_code: 200
 
 === SEC 18: multipart: payload after extra part headers is checked
@@ -607,7 +607,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: multipart/form-data; boundary=XyZ
 --- request eval
-"POST /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: 8bit\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
+"POST /foobar\r\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: 8bit\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
 --- error_code: 412
 
 === SEC 19: multipart: second Content-Disposition header is malformed
@@ -638,7 +638,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: multipart/form-data; boundary=XyZ
 --- request eval
-"POST /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"a\"\r\nContent-Disposition: form-data; name=\"b\"\r\n\r\nhello\r\n--XyZ--\r\n"
+"POST /foobar\r\n--XyZ\r\nContent-Disposition: form-data; name=\"a\"\r\nContent-Disposition: form-data; name=\"b\"\r\n\r\nhello\r\n--XyZ--\r\n"
 --- error_code: 412
 
 === SEC 20: multipart: content of a part with filename="" is checked
@@ -670,7 +670,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: multipart/form-data; boundary=XyZ
 --- request eval
-"POST /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"; filename=\"\"\r\nContent-Type: text/plain\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
+"POST /foobar\r\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"; filename=\"\"\r\nContent-Type: text/plain\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
 --- error_code: 412
 
 === SEC 21: multipart: file content is still not checked
@@ -701,7 +701,7 @@ location /RequestDenied {
 --- more_headers
 Content-Type: multipart/form-data; boundary=XyZ
 --- request eval
-"POST /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
+"POST /foobar\r\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\n<script>alert(1)</script>\r\n--XyZ--\r\n"
 --- error_code: 200
 
 === SEC 22: DELETE with a JSON body is checked
@@ -729,10 +729,14 @@ location / {
 location /RequestDenied {
 	 return 412;
 }
---- more_headers
-Content-Type: application/json
---- request eval
-"DELETE /foobar\n{\"q\":\"<script>alert(1)</script>\"}"
+--- raw_request eval
+"DELETE /foobar HTTP/1.1\r
+Host: 127.0.0.1\r
+Connection: Close\r
+Content-Type: application/json\r
+Content-Length: 33\r
+\r
+{\"q\":\"<script>alert(1)</script>\"}"
 --- error_code: 412
 
 === SEC 23: DELETE with a benign JSON body
@@ -760,10 +764,14 @@ location / {
 location /RequestDenied {
 	 return 412;
 }
---- more_headers
-Content-Type: application/json
---- request eval
-"DELETE /foobar\n{\"ids\":[1,2,3]}"
+--- raw_request eval
+"DELETE /foobar HTTP/1.1\r
+Host: 127.0.0.1\r
+Connection: Close\r
+Content-Type: application/json\r
+Content-Length: 15\r
+\r
+{\"ids\":[1,2,3]}"
 --- error_code: 200
 
 === SEC 24: GET with an url-encoded body is checked
@@ -791,10 +799,14 @@ location / {
 location /RequestDenied {
 	 return 412;
 }
---- more_headers
-Content-Type: application/x-www-form-urlencoded
---- request eval
-"GET /foobar\nq=<script>alert(1)</script>"
+--- raw_request eval
+"GET /foobar HTTP/1.1\r
+Host: 127.0.0.1\r
+Connection: Close\r
+Content-Type: application/x-www-form-urlencoded\r
+Content-Length: 27\r
+\r
+q=<script>alert(1)</script>"
 --- error_code: 412
 
 === SEC 25: OPTIONS with a multipart body is checked
@@ -822,10 +834,19 @@ location / {
 location /RequestDenied {
 	 return 412;
 }
---- more_headers
-Content-Type: multipart/form-data; boundary=XyZ
---- request eval
-"OPTIONS /foobar\n--XyZ\r\nContent-Disposition: form-data; name=\"q\"\r\n\r\n<script>\r\n--XyZ--\r\n"
+--- raw_request eval
+"OPTIONS /foobar HTTP/1.1\r
+Host: 127.0.0.1\r
+Connection: Close\r
+Content-Type: multipart/form-data; boundary=XyZ\r
+Content-Length: 70\r
+\r
+--XyZ\r
+Content-Disposition: form-data; name=\"q\"\r
+\r
+<script>\r
+--XyZ--\r
+"
 --- error_code: 412
 
 === SEC 26: PROPFIND with an XML body is not flagged (rule 11)
@@ -853,10 +874,14 @@ location / {
 location /RequestDenied {
 	 return 412;
 }
---- more_headers
-Content-Type: application/xml
---- request eval
-"PROPFIND /foobar\n<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:getetag/></d:prop></d:propfind>"
+--- raw_request eval
+"PROPFIND /foobar HTTP/1.1\r
+Host: 127.0.0.1\r
+Connection: Close\r
+Content-Type: application/xml\r
+Content-Length: 90\r
+\r
+<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:getetag/></d:prop></d:propfind>"
 --- error_code: 200
 
 === SEC 27: DELETE without body
