@@ -167,7 +167,7 @@ naxsi_escape_json_string(naxsi_log_t* log, const u_char* val, size_t length, int
       *out++ = '\\';
       *out++ = 'b';
     } else if (!is_printable(val[i])) {
-      break_if(out + 4 >= end);
+      break_if(out + 6 >= end);
       *out++ = '\\';
       *out++ = 'u';
       *out++ = '0';
@@ -251,9 +251,9 @@ naxsi_log_as_json_cstring_ex(naxsi_log_t* log,
 static void
 naxsi_log_as_json_number(naxsi_log_t* log, const char* key, ngx_int_t number)
 {
-  int num_len = snprintf(NULL, 0, "\"%s\":%zu", key, number);
+  int num_len = snprintf(NULL, 0, ",\"%s\":%zu", key, number);
   if ((log->length + num_len) >= NAXSI_LOG_MAX) {
-    naxsi_log_as_text_flush(log, 1);
+    naxsi_log_as_json_flush(log, 1);
   }
   log->length +=
     snprintf(log->buffer + log->length, NAXSI_LOG_MAX - log->length, ",\"%s\":%zu", key, number);

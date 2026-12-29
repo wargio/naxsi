@@ -297,7 +297,9 @@ ngx_http_process_basic_rule_buffer(ngx_str_t* str, ngx_http_rule_t* rl, ngx_int_
 #endif
     {
       *nb_match += match;
-      tmp_idx = captures[1];
+      /* an empty match (ie. "rx:a*") would be found again at the same
+         offset forever: move on by one byte */
+      tmp_idx = captures[1] > tmp_idx ? captures[1] : tmp_idx + 1;
     }
     if (*nb_match > 0) {
       if (rl->br->negative)
@@ -624,7 +626,13 @@ ngx_http_naxsi_pcre_wrapper(ngx_regex_compile_t* rx, unsigned char* str, unsigne
 static int
 ngx_http_rule_match_zone_rx(ngx_http_rule_t* p, naxsi_match_zone_t zone)
 {
-  if (p->br->zone != ANY) {
+  /*
+  ** a regex whitelist applies to its own zone only: before 7426314 the
+  ** check was "br->zone != zone && br->zone != ANY -> skip", the inverted
+  ** test made every whitelist with a zone (ie. "$URL_X:^/foo|BODY") apply
+  ** to all the zones (ARGS, HEADERS, URL...) of the matching requests.
+  */
+  if (p->br->zone == ANY) {
     return (1);
   } else if (zone == FILE_EXT && p->br->file_ext) {
     // mz:$URL_X|FILE_EXT is defined as br->zone = BODY,
@@ -1367,7 +1375,17 @@ ngx_http_output_forbidden_page(ngx_http_request_ctx_t* ctx, ngx_http_request_t* 
     return (NGX_DECLINED);
   } else {
     ngx_http_internal_redirect(r, cf->denied_url, &empty);
-    return (NGX_HTTP_OK);
+    /*
+    ** ngx_http_internal_redirect() takes a reference on the main request
+    ** (r->main->count++), even when it fails on a redirection cycle.
+    ** naxsi runs as a rewrite phase handler, where the phase checker does
+    ** not release it: drop it here and return NGX_DONE, as the try_files
+    ** phase does. Returning NGX_HTTP_OK kept the reference, so every
+    ** blocked request and its client connection stayed allocated until
+    ** the worker exited.
+    */
+    ngx_http_finalize_request(r, NGX_DONE);
+    return (NGX_DONE);
   }
 }
 
@@ -2431,11 +2449,11 @@ ngx_http_naxsi_multipart_parse(ngx_http_request_ctx_t* ctx,
                                u_int                   len)
 {
   ngx_str_t                   final_var, final_data;
-  u_char *                    boundary, *varn_start, *varn_end;
+  u_char *                    boundary = NULL, *varn_start, *varn_end;
   u_char *                    filen_start, *filen_end;
   u_char *                    end, *line_end;
-  u_int                       boundary_len, varn_len, varc_len, idx, nullbytes;
-  u_int                       part_start = 0;
+  u_int                       boundary_len = 0, varn_len, varc_len, idx, nullbytes;
+  u_int                       part_start   = 0;
   ngx_http_naxsi_loc_conf_t*  cf;
   ngx_http_naxsi_main_conf_t* main_cf;
 
@@ -2558,24 +2576,32 @@ next_part:
     }
     varn_len = varn_end - varn_start;
 
-    /* If there is a filename, it is followed by a "content-type" line, skip it
-     */
-    if (filen_start && filen_end) {
-      line_end = (u_char*)ngx_strchr(line_end + 1, '\n');
-      if (!line_end) {
-        if (ngx_http_apply_rulematch_v_n(
-              &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
-          naxsi_error_fatal(ctx, r, "POST data : malformed filename (no content-type ?)");
-        }
-        goto malformed_part;
-      }
-    }
     /*
     ** now idx point to the end of the
     ** content-disposition: form-data; filename="" name=""
     */
     idx += (u_char*)line_end - (src + idx) + 1;
-    if (src[idx] != '\r' || src[idx + 1] != '\n') {
+    /*
+    ** skip the other headers of the part (Content-Type of a file, but also
+    ** of a plain variable, Content-Transfer-Encoding...) up to the empty
+    ** line (issue #178). A line that is not a header, or a second
+    ** Content-Disposition, makes the part malformed.
+    */
+    while (idx + 1 < len && !(src[idx] == '\r' && src[idx + 1] == '\n')) {
+      line_end = (u_char*)memchr(src + idx, '\n', len - idx);
+      if (!line_end || line_end == src + idx || *(line_end - 1) != '\r' ||
+          !memchr(src + idx, ':', line_end - (src + idx)) ||
+          (line_end - (src + idx) >= 20 &&
+           !ngx_strncasecmp(src + idx, (u_char*)"content-disposition:", 20))) {
+        if (ngx_http_apply_rulematch_v_n(
+              &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
+          naxsi_error_fatal(ctx, r, "POST data : malformed part header");
+        }
+        goto malformed_part;
+      }
+      idx = (line_end - src) + 1;
+    }
+    if (idx + 1 >= len || src[idx] != '\r' || src[idx + 1] != '\n') {
       if (ngx_http_apply_rulematch_v_n(
             &nx_int__uncommon_post_format, ctx, r, NULL, NULL, BODY, 1, 0)) {
         naxsi_error_fatal(ctx, r, "POST data : malformed content-disposition line");
@@ -2662,6 +2688,28 @@ next_part:
                  r->connection->log,
                  0,
                  "[POST] No main body rules");
+      }
+
+      /*
+      ** an empty filename does not make a file for every backend: Go
+      ** (mime/multipart) or ASP.NET read such a part as a plain variable,
+      ** so its content is checked as one too.
+      */
+      if (filen_end == filen_start && end > src + idx) {
+        final_data.data = src + idx;
+        final_data.len  = (u_char*)end - (src + idx);
+        if (naxsi_unescape(&final_data) > 0) {
+          ngx_http_apply_rulematch_v_n(
+            &nx_int__uncommon_hex_encoding, ctx, r, &final_var, &final_data, BODY, 1, 0);
+        }
+        if (cf->body_rules) {
+          ngx_http_basestr_ruleset_n(
+            r->pool, &final_var, &final_data, cf->body_rules, r, ctx, BODY);
+        }
+        if (main_cf->body_rules) {
+          ngx_http_basestr_ruleset_n(
+            r->pool, &final_var, &final_data, main_cf->body_rules, r, ctx, BODY);
+        }
       }
 
       idx += (u_char*)end - (src + idx);
@@ -3023,6 +3071,40 @@ ngx_http_naxsi_headers_parse(ngx_http_naxsi_main_conf_t* main_cf,
 }
 
 /*
+** The body of PATCH/POST/PUT requests is always parsed. For the other
+** methods (DELETE, GET, OPTIONS...) the body was never read, but many
+** backends read it anyway (JSON APIs, frameworks merging the body into the
+** request input), so a payload sent in the body of a DELETE was never
+** checked. Such a body is now parsed too when it is of a type naxsi
+** understands (url-encoded, multipart, JSON): bodies of other types (ie.
+** WebDAV XML) keep being ignored for these methods, so that they do not
+** hit internal rule 11.
+*/
+int
+naxsi_request_has_body_to_parse(ngx_http_request_t* r)
+{
+  u_char* ct;
+  size_t  len;
+
+  if (r->method == NGX_HTTP_PATCH || r->method == NGX_HTTP_POST || r->method == NGX_HTTP_PUT) {
+    return (1);
+  }
+  if (r->headers_in.content_length_n <= 0 && !r->headers_in.chunked) {
+    return (0);
+  }
+  if (!r->headers_in.content_type) {
+    return (0);
+  }
+  ct  = r->headers_in.content_type->value.data;
+  len = r->headers_in.content_type->value.len;
+#define nx_ct_is(s) (len >= sizeof(s) - 1 && !ngx_strncasecmp(ct, (u_char*)s, sizeof(s) - 1))
+  return nx_ct_is("application/x-www-form-urlencoded") || nx_ct_is("multipart/form-data") ||
+         nx_ct_is("application/json") || nx_ct_is("application/vnd.api+json") ||
+         nx_ct_is("application/reports+json") || nx_ct_is("application/csp-report");
+#undef nx_ct_is
+}
+
+/*
 ** does : this is a 'main' function, all the stuff goes from here.
 **    to make it short, it does the following :
 ** - if we got header rules, apply header_rules on each.
@@ -3053,11 +3135,13 @@ ngx_http_naxsi_data_parse(ngx_http_request_ctx_t* ctx, ngx_http_request_t* r)
   /* check args */
   ngx_http_naxsi_args_parse(main_cf, cf, ctx, r);
   /* check method */
-  if ((r->method == NGX_HTTP_PATCH || r->method == NGX_HTTP_POST || r->method == NGX_HTTP_PUT) &&
+  if (naxsi_request_has_body_to_parse(r) &&
       /* presence of body rules (PATCH/POST/PUT rules) */
       (cf->body_rules || main_cf->body_rules) &&
       /* and the presence of data to parse */
-      r->request_body && ((!ctx->block || ctx->learning) && !ctx->drop))
+      r->request_body && ((!ctx->block || ctx->learning) && !ctx->drop) &&
+      /* an empty body is only flagged (rule 16) for PATCH/POST/PUT */
+      (r->request_body->bufs || (r->method & (NGX_HTTP_PATCH | NGX_HTTP_POST | NGX_HTTP_PUT))))
     ngx_http_naxsi_body_parse(ctx, r, cf, main_cf);
 
   ngx_http_naxsi_update_current_ctx_status(ctx, cf, r);

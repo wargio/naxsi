@@ -26,7 +26,7 @@ strncasechr(const char* s, int c, int len)
 {
   int cpt;
   for (cpt = 0; cpt < len; cpt++) {
-    if (tolower(s[cpt]) == c) {
+    if (tolower((unsigned char)s[cpt]) == c) {
       return ((char*)s + cpt);
     }
   }
@@ -55,6 +55,12 @@ strfaststr(const unsigned char* haystack,
     }
     if (nl == 1) {
       return (found);
+    }
+    /* the needle must fit in what is left of the haystack: strncasecmp
+       would otherwise read past its end (the data is not always NUL
+       terminated), and match on whatever follows in memory */
+    if (found + nl > end) {
+      return (NULL);
     }
     if (!strncasecmp((const char*)found + 1, (const char*)needle + 1, nl - 1)) {
       return ((char*)found);
